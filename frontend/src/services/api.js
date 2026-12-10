@@ -147,3 +147,22 @@ export function refreshMemory(userId) {
 export function getAdaptiveRecommendations(userId) {
   return requestJson(`/adaptive/${encodeURIComponent(userId)}`);
 }
+
+// Phase 13 session history + comparison (real stored learning_sessions
+// enriched with linked feedback/attempts; missing sessions are reported
+// by the backend, never invented).
+export function getSessionHistory(userId) {
+  return requestJson(`/sessions/${encodeURIComponent(userId)}`);
+}
+
+export function getSessionDetail(userId, sessionNumber) {
+  return requestJson(
+    `/sessions/${encodeURIComponent(userId)}/${encodeURIComponent(sessionNumber)}`
+  );
+}
+
+export function compareSessions(userId, first = 1, second = 5) {
+  return requestJson(
+    `/sessions/${encodeURIComponent(userId)}/compare?first=${first}&second=${second}`
+  );
+}

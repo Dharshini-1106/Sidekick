@@ -302,7 +302,68 @@ average — the average % is the primary signal. Recommendations only
 look at the last 20 attempts / 10-attempt difficulty window.
 `long_term_memory.strengths` is still not populated; strong topics are
 derived live from attempts instead. Session 1 vs Session 5 comparison
-dashboard is Phase 13.
+dashboard is Phase 13 (below).
+
+## Phase 13 – Session history + Session 1 vs Session 5 comparison
+
+Read-only over the existing collections (`learning_sessions`, `messages`,
+`feedback`, `assessment_results`) — **no new collection, no new documents,
+no Gemini call**. Every query is scoped by `user_id`; sessions/feedback/
+attempts from other users are never mixed in, and missing evidence is
+reported as unavailable (count 0 / null / empty), never invented.
+
+Each session detail enriches the stored `learning_sessions` document with:
+
+- `topics_covered`, `started_at`/`last_activity_at` (stored on the session)
+- `message_count` — `messages` for (user, session_id)
+- `feedback` — entries linked by (user, session_id): count, average rating,
+  and the entries (rating/comment/topic). The Assistant page now passes its
+  current `session_id` with feedback, so new feedback links to its session;
+  older unlinked feedback simply does not appear per-session.
+- `assessments` — attempts linked by session_id: count, average % (Phase 10
+  backend marks), correct/incorrect, topics and difficulties practised.
+  Note: the normal practice flow stores `session_id: null` on questions/
+  attempts (Phase 10 behaviour, unchanged), so those attempts count toward
+  the cumulative difficulty below but not toward a single session's
+  linked-attempt summary. There is no fabricated attribution.
+- `explanation_style` + `adaptive_guidance` — frozen in
+  `preferences_snapshot` by Phases 9/12 (the style/guidance actually used).
+- `recommended_difficulty` — Phase 12 snapshots freeze guidance *lines*, not
+  a difficulty, so this is **recomputed** with the Phase 12 engine from the
+  student's real attempts timestamped up to that session's last activity
+  (`source:"recomputed_from_attempts_up_to_session_end"`). Fewer than 3 such
+  attempts → `sufficient_data:false`, `recommended_difficulty:null`.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/sessions/{user_id}` | `{user_id, count, sessions:[detail…]}` in chronological order (session_number asc). Unknown user → 200 `count:0, sessions:[]`. Errors: 503 DB down. |
+| `GET /api/sessions/{user_id}/{session_number}` | One session's detail (same shape). Absent for this user → 404 `Session N was not found for this user.` |
+| `GET /api/sessions/{user_id}/compare?first=1&second=5` | `{user_id, first_session_number, second_session_number, available, missing_sessions:[…], session_a, session_b, changes:[…]}`. `available` is true only when **both** sessions exist; otherwise the missing ones are named (e.g. `"Session 5 was not found for this user."`) and the existing one is still returned. `changes` are factual diffs citing stored evidence (style/guidance differences, feedback counts + quoted Session-B comments, linked-attempt averages with attempt counts, new topics practised) — no improvement claim is made without both linked averages, and even then only the two averages are stated. |
+
+Example (abbreviated): a learner whose Session 1 snapshot has no guidance
+and no linked feedback, but whose Session 5 snapshot froze
+`"Use simple explanations in short sentences."` after two submitted
+feedback comments ("Too complicated, explain simply.", rating 2/5), returns
+`available:true` with changes including *"Adaptive guidance appeared in
+Session 5 (none was recorded in Session 1): Use simple explanations in short
+sentences."* and *"Feedback submitted during the session: 0 entries in
+Session 1 vs 2 in Session 5."* Session 1 difficulty is `null` (only 2
+attempts existed by then); Session 5 recomputes to `hard` from the stronger
+cumulative attempts — all from stored documents, verified live against
+Atlas with a throwaway user (cleaned up afterwards) and covered by
+`backend/tests/test_sessions.py`.
+
+Frontend: the History page (`/history`) shows the session timeline with
+per-session topics/attempts/feedback/difficulty, expandable details fetched
+from the detail endpoint, and a Session 1 vs Session 5 side-by-side table
+(session selectors default to 1 and 5) plus the backend's evidence-backed
+change list. No sample data is shown anywhere on the page.
+
+Limitations: per-session practice summaries only include attempts whose
+stored `session_id` matches the session (see note above); guidance lines in
+snapshots are capped at 5 (Phase 12); sessions are created only by assistant
+chat turns, so a comparison needs the student to actually hold separate
+conversations ("New conversation" increments the session number).
 
 ## Onboarding flow (run both servers)
 

@@ -243,6 +243,7 @@ export default function AssistantPage() {
         categories={[{ value: "explanation", label: "Explanation" }]}
         fixedCategory="explanation"
         initialTopic={lastTopic}
+        sessionId={sessionId}
         onSubmitted={() => setMemoryRefreshKey((k) => k + 1)}
       />
 

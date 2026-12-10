@@ -27,6 +27,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.learning_plan import router as learning_plan_router
 from app.api.routes.practice import router as practice_router
 from app.api.routes.profile import router as profile_router
+from app.api.routes.sessions import router as sessions_router
 from app.core.config import (
     APP_DESCRIPTION,
     APP_NAME,
@@ -106,6 +107,8 @@ app.include_router(practice_router)
 app.include_router(feedback_router)
 # Phase 12: adaptive learning recommendations.
 app.include_router(adaptive_router)
+# Phase 13: session history + Session 1 vs Session 5 comparison.
+app.include_router(sessions_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

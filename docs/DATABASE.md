@@ -101,7 +101,7 @@ created_at, updated_at}`
 ### 5. learning_sessions
 One row per study session. Session number makes Session 1 vs 5 possible.
 `{_id, user_id, session_id, session_number, started_at, ended_at,
-goal_text, topics_covered[], preferences_snapshot{}, summary}`
+last_activity_at, goal_text, topics_covered[], preferences_snapshot{}, summary}`
 
 > Written by Phase 9 assistant chat: created on the session's first
 > successful turn, `last_activity_at`/`topics_covered`/
@@ -109,6 +109,15 @@ goal_text, topics_covered[], preferences_snapshot{}, summary}`
 
 > `preferences_snapshot` freezes the preferences *used in that session*,
 > so comparison shows real change over time – never rewritten history.
+> Phase 12 additionally freezes `preferences_snapshot.adaptive_guidance`
+> (teaching-guidance lines actually applied, max 5). Phase 13 reads this
+> collection read-only (no new writes/collection): session history and
+> the Session 1 vs Session 5 comparison join it with `messages`,
+> session-linked `feedback`, and `assessment_results` by
+> `(user_id, session_id)`. Per-session recommended difficulty is not
+> stored, so Phase 13 recomputes it with the Phase 12 rules from attempts
+> timestamped up to the session's `last_activity_at` (labelled
+> `recomputed_from_attempts_up_to_session_end`; null with <3 attempts).
 
 ### 6. messages
 Chat messages in a session (user + assistant).
@@ -210,10 +219,16 @@ Practice: difficulty:"adaptive" generates at the recommended difficulty
 (response explains why); an explicit easy/medium/hard always overrides.
 ```
 
-Session 1 vs Session 5 comparison (Phase 13, not yet built): the
-comparison page will read `learning_sessions` snapshots (including the
-Phase 12 `adaptive_guidance`) plus feedback and scores and show the real
-difference.
+Session 1 vs Session 5 comparison (Phase 13, implemented): `/history`
+reads `learning_sessions` snapshots (including the Phase 12
+`adaptive_guidance`) joined with session-linked feedback and linked
+attempt scores, via `GET /api/sessions/{user_id}`,
+`GET /api/sessions/{user_id}/{session_number}` and
+`GET /api/sessions/{user_id}/compare?first=1&second=5`. All reads are
+scoped by `user_id`; a missing session is named in the response instead
+of being invented. No collection or document shape changed in Phase 13
+(the Assistant page now also sends its current `session_id` with
+feedback, which the Phase 11 schema already supported).
 
 Indexes (created in Phase 4 on startup, idempotent — safe every run):
 `{user_id:1}` on every user-scoped collection (unique on `users`,

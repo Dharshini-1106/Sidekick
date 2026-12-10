@@ -188,9 +188,37 @@ difficulty never touches that lookup). Tests:
 opposite recommendations; manual override; insufficient-history
 fallback; DB-failure 503 with nothing generated).
 
+## Phase 13 session history + comparison (implemented, read-only — no graph)
+
+No LangGraph change: `app/services/session_history_service.py` assembles
+each stored `learning_sessions` document with its linked real activity,
+strictly scoped by `user_id` (`messages` count; `feedback` by
+`(user_id, session_id)`; `assessment_results` by session_id for the
+per-session summary). The snapshot fields frozen by earlier phases are
+the teaching evidence — `explanation_style` (Phase 9) and
+`adaptive_guidance` lines actually applied (Phase 12) — so history shows
+what was used *that day*, never rewritten. Per-session recommended
+difficulty is not stored anywhere, so it is recomputed with the Phase 12
+`compute_recommendations` engine over attempts timestamped up to the
+session's `last_activity_at` (null when <3 such attempts; labelled
+`recomputed_from_attempts_up_to_session_end` in the API).
+
+Endpoints (`app/api/routes/sessions.py`, registered in `main.py`):
+`GET /api/sessions/{user_id}` (chronological, empty list for unknown
+users), `GET /api/sessions/{user_id}/{session_number}` (404 when absent),
+`GET /api/sessions/{user_id}/compare?first=1&second=5` (`available` only
+when both exist; missing sessions are named; `changes` cites stored
+evidence — snapshot differences, feedback counts/comments, linked-attempt
+averages with counts, new topics — and never claims improvement without
+both linked averages). DB failures map to generic 503. The Assistant
+page's feedback form now also sends the current `session_id` (Phase 11
+schema already accepted it), so new feedback links to its session;
+practice attempts keep their Phase 10 `session_id: null` behaviour and
+are used only cumulatively for difficulty, never attributed to a session
+they were not linked to. Tests: `backend/tests/test_sessions.py`.
+
 ## Not implemented yet (future phases, by design)
 
-- Session 1 vs Session 5 comparison demo (Phase 13)
 - Authentication
 
 The graph is modular: future nodes can be inserted between

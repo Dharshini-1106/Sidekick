@@ -21,7 +21,7 @@ teaching style, explanations and practice recommendations in later sessions.
 - [x] Phase 10 – Practice and answer evaluation (AI-generated MCQ/short-answer questions, backend-verified scoring, saved attempts + history)
 - [x] Phase 11 – Feedback and persistent memory (deterministic preference extraction from real feedback; assistant reads saved memory as context)
 - [x] Phase 12 – Adaptive learning behaviour (deterministic recommendations from real feedback, preferences, memory and practice scores; assistant teaching + practice difficulty adapt, manual choice always wins)
-- [ ] Phase 13 – Session history and Session 1 vs Session 5 comparison
+- [x] Phase 13 – Session history and Session 1 vs Session 5 comparison (real stored sessions, snapshots, feedback and attempts; missing data shown as unavailable, never invented)
 - [ ] Phase 14 – Testing, bug fixing and documentation
 
 ## Tech Stack
@@ -112,3 +112,31 @@ level up from the level mostly attempted; 50–79% → keep that level.
 Topic recommendations need ≥2 attempts or ≥2 feedback reports.
 See `docs/API.md` (Phase 12), `docs/DATABASE.md`, `docs/AGENT_WORKFLOW.md`.
 Session 1 vs Session 5 comparison dashboard is Phase 13.
+
+## Session history & Session 1 vs Session 5 (Phase 13)
+
+The History page now shows the student's real saved sessions from
+MongoDB — no sample rows. Each session card shows its date, topics
+studied, messages, linked practice performance, feedback submitted
+during that session, the explanation style/guidance recorded in its
+snapshot, and the difficulty recommended at that time. Expanding a
+session loads its full detail from the backend.
+
+The comparison section defaults to **Session 1 vs Session 5** and puts
+the two stored sessions side by side (explanation preference, teaching
+style, topics practised, assessment performance, recommended
+difficulty, feedback, adaptive guidance), followed by a short
+evidence-backed explanation of what changed — e.g. guidance that
+appeared in Session 5's snapshot, the feedback comments stored during
+Session 5, and both sessions' linked-attempt averages with their attempt
+counts. If Session 5 (or any compared session) does not exist yet, the
+page says exactly which session is missing instead of showing invented
+progress. Recommended difficulty per session is recomputed with the
+Phase 12 rules from real attempts up to that session and is shown only
+when at least 3 attempts existed by then.
+
+Data comes from the existing collections only (`learning_sessions`,
+`messages`, `feedback`, `assessment_results`) via
+`GET /api/sessions/{user_id}`, `GET /api/sessions/{user_id}/{session_number}`
+and `GET /api/sessions/{user_id}/compare?first=1&second=5` — strictly
+scoped per user, read-only, no Gemini call. See `docs/API.md` (Phase 13).

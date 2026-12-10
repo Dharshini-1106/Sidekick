@@ -19,6 +19,9 @@ export default function FeedbackForm({
   categories,
   fixedCategory = null,
   initialTopic = "",
+  // Phase 13: when the parent knows the current assistant session, the
+  // feedback is linked to it so session history can show it per session.
+  sessionId = null,
   onSubmitted = null,
 }) {
   const [category, setCategory] = useState(fixedCategory || categories[0].value);
@@ -55,6 +58,7 @@ export default function FeedbackForm({
         rating,
         comment: comment.trim(),
         topic: topic.trim(),
+        session_id: sessionId || null,
         difficulty_note:
           category === "practice_difficulty" && difficultyNote ? difficultyNote : null,
         wants_more_practice: wantsMorePractice || null,
