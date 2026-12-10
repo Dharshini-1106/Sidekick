@@ -1,4 +1,57 @@
-# PrepMate AI – MongoDB Database Design (Phase 1 design, built Phase 4)
+# PrepMate AI – MongoDB Database (Phase 4 implemented)
+
+## What MongoDB, Atlas, PyMongo and a connection string are
+
+- **MongoDB** is a database that stores documents (JSON-like records with
+  fields) grouped into collections. Unlike SQL tables, documents in one
+  collection do not need identical fields — handy for learning plans,
+  messages and feedback that grow over time.
+- **MongoDB Atlas** is MongoDB hosted by MongoDB Inc. in the cloud
+  (free tier is enough for this project). You do not install a server;
+  you create a cluster on their website and connect over the internet.
+- **PyMongo** is MongoDB's official Python library. It sends Python
+  dicts to MongoDB and returns dicts back. This project uses PyMongo
+  only — no PostgreSQL, MySQL, SQLAlchemy, or Motor (async driver).
+- A **connection string** (`MONGODB_URI`) is one long secret address like
+  `mongodb+srv://<username>:<password>@<cluster>.mongodb.net/...`.
+  It contains your username and password, so it is treated like a key:
+  backend `.env` file only, never GitHub, never frontend code.
+
+## How to create a free Atlas database (step by step)
+
+1. Go to <https://cloud.mongodb.com> and create a free account / project.
+2. Create a cluster: choose the free **M0** tier, any cloud/provider/region.
+3. Create **Database User**: username + strong password (save them safely).
+4. **Network Access → Add IP Address**: for development you may add
+   `0.0.0.0/0` (allow from anywhere) — convenient at home/hackathon,
+   but understand anyone who learns your password could connect.
+   Tighten this (your own IP only) before any real deployment.
+5. **Connect → Drivers → Python**: Atlas shows a connection string like
+   `mongodb+srv://<username>:<password>@<cluster>...`.
+   Replace `<username>`/`<password>` with your database user, and append
+   `?retryWrites=true&w=majority` if missing.
+6. Put it in the **backend** environment only:
+   - Copy root `.env.example` to `backend/.env` (git-ignored), or
+   - in PowerShell: `$env:MONGODB_URI = "mongodb+srv://..."`.
+   Optionally set `MONGODB_DB_NAME=prepmate_db` (default if unset).
+7. Start the backend (commands below). On startup the app pings MongoDB,
+   creates the 10 collections below if missing, and creates indexes.
+   No sample records are inserted and nothing is ever deleted.
+8. Verify: open `http://127.0.0.1:8000/api/health` — expect
+   `"database": "connected"` and `"status": "healthy"`.
+
+## How FastAPI connects (Phase 4 code map)
+
+| File | Job |
+|---|---|
+| `backend/app/core/config.py` | Reads `MONGODB_URI` / `MONGODB_DB_NAME` from env or `backend/.env` (then root `.env`). Placeholder from `.env.example` counts as "not configured". |
+| `backend/app/db/mongodb.py` | `MongoDB` manager: creates PyMongo client (injectable for tests), `ping`, `ensure_database_structure`, `close`. Importing it connects to nothing. |
+| `backend/app/main.py` | Lifespan: connects at startup when configured, logs a clear warning (never the URI) and continues degraded when not; closes client at shutdown. |
+| `backend/app/api/routes/health.py` | `GET /api/health` reports real status: healthy+connected, or degraded+not_configured/unavailable. Never exposes secrets. |
+
+Tests: `backend/tests/test_database.py` uses fake clients (no network,
+no real data). `backend/tests/test_mongodb_atlas.py` is an optional,
+read-only real-cluster test, skipped unless `RUN_ATLAS_TESTS=1`.
 
 Database: **MongoDB Atlas**, database name `prepmate_db`, via PyMongo.
 Every document has `user_id`. Session-scoped docs also have `session_id`.
@@ -88,5 +141,51 @@ Session 5:  session doc stores preferences_snapshot used that day;
              from MongoDB and shows the real difference.
 ```
 
-Indexes (Phase 4): `{user_id:1, session_number:1}` on learning_sessions,
-`{user_id:1}` on all user collections, `{session_id:1}` on messages/feedback.
+Indexes (created in Phase 4 on startup, idempotent — safe every run):
+`{user_id:1}` on every user-scoped collection (unique on `users`,
+`student_profiles`, `learning_preferences`, `long_term_memory`, where one
+document per user is the design), `{user_id:1, session_number:1}` on
+learning_sessions, and `{session_id:1}` on messages, practice_questions,
+assessment_results and feedback. An index stops MongoDB from scanning
+every document on each query — like a book index speeds up finding a word.
+MongoDB's default `_id` primary key is used; no custom `_id` scheme.
+
+## Run and verify (Windows / PowerShell)
+
+```powershell
+cd D:\Vilnder\backend
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+# in another terminal:
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+# expect (with valid Atlas settings in backend/.env):
+# {"status":"healthy","app":"PrepMate AI API","version":"1.0.0","database":"connected"}
+python -m pytest tests -v
+# expect: mocked unit tests pass; optional Atlas test SKIPPED unless
+# $env:RUN_ATLAS_TESTS = "1" is set with real credentials in backend/.env
+```
+
+## Security handling
+
+- `MONGODB_URI` lives only in backend environment / git-ignored
+  `backend/.env`. Root `.gitignore` ignores `.env` at any level —
+  verify with `git check-ignore -v backend/.env` before committing.
+- Never put the URI in frontend code, README examples, tests, or logs.
+  App log/error messages and `/api/health` never include it.
+- Use a dedicated database user (not your Atlas account password),
+  a long random password, and restrict Network Access IPs beyond
+  local development. Rotate the password if it is ever leaked.
+- The backend must always filter queries by `user_id` (future phases),
+  so one student can never read another student's records.
+
+## Troubleshooting common errors
+
+| Symptom in health/logs | Likely cause | Fix |
+|---|---|---|
+| `database: "not_configured"` | `MONGODB_URI` unset or still the `.env.example` placeholder | Put the real string in `backend/.env`, restart backend |
+| `database: "unavailable"`, ping timeout | Atlas IP allowlist does not include you, or no network | Atlas → Network Access → add your current IP (or `0.0.0.0/0` for dev), wait ~1 min, retry |
+| Authentication failed | Wrong username/password in URI | Atlas → Database Access: check/reset that user's password; URL-encode special characters (`@`, `:`, `/`) in the password |
+| Invalid URI / client creation error | URI malformed (angle brackets `<...>` left in, spaces, missing `mongodb+srv://`) | Copy from Atlas Connect dialog, replace only username/password |
+| Works on one Wi-Fi, not another | IP allowlist is per-network | Re-add the new public IP in Atlas Network Access |
+| Tests fail only on Atlas test | `RUN_ATLAS_TESTS=1` without credentials/.env | Unset it for normal runs; mocked tests need no credentials |

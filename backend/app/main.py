@@ -1,12 +1,18 @@
-"""PrepMate AI backend entry point (Phase 3 foundation).
+"""PrepMate AI backend entry point (Phase 4: FastAPI + MongoDB/PyMongo).
 
 Run from the backend folder:
     .\\venv\\Scripts\\Activate.ps1
     uvicorn app.main:app --reload --port 8000
 
-This phase registers only GET / and GET /api/health.
-No MongoDB, Gemini, LangGraph, auth, or student endpoints exist yet.
+Startup (lifespan) tries to connect to MongoDB when MONGODB_URI is set,
+verifies it with ping, and prepares collections/indexes. Shutdown closes
+the client. If MongoDB is missing or unreachable the app still starts,
+but /api/health honestly reports the database as not_configured /
+unavailable — it never pretends to be connected.
 """
+
+import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,14 +23,49 @@ from app.core.config import (
     APP_NAME,
     APP_VERSION,
     get_cors_origins,
+    get_mongodb_db_name,
+    get_mongodb_uri,
+    is_mongodb_configured,
 )
+from app.db.mongodb import DatabaseConnectionError, mongo_manager
 from app.schemas.common import RootResponse
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Connect to MongoDB at startup; always close the client at shutdown."""
+    uri = get_mongodb_uri()
+    if is_mongodb_configured(uri):
+        try:
+            database = mongo_manager.connect(uri, get_mongodb_db_name())
+            app.state.database = database
+            logger.info("Connected to MongoDB database '%s'.", mongo_manager.db_name)
+        except DatabaseConnectionError as exc:
+            # Degraded, not fake: health endpoint will report "unavailable".
+            app.state.database = None
+            logger.warning("MongoDB unavailable at startup: %s", exc)
+    else:
+        app.state.database = None
+        logger.info(
+            "MONGODB_URI is not configured (backend/.env missing or placeholder); "
+            "database features are disabled. See docs/DATABASE.md."
+        )
+
+    yield
+
+    mongo_manager.close()
+    app.state.database = None
+    logger.info("MongoDB client closed.")
+
 
 # FastAPI application: title/description/version appear in /docs and /redoc.
 app = FastAPI(
     title=APP_NAME,
     description=APP_DESCRIPTION,
     version=APP_VERSION,
+    lifespan=lifespan,
 )
 
 # CORS = Cross-Origin Resource Sharing. The React app (port 5173) and this

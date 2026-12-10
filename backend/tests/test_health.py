@@ -30,13 +30,19 @@ def test_health_endpoint_returns_200():
 
 
 def test_health_endpoint_returns_correct_fields():
+    # Phase 4 added a "database" field. Its honest value depends on
+    # whether MONGODB_URI is configured in the test environment.
     response = client.get("/api/health")
 
-    assert response.json() == {
-        "status": "healthy",
-        "app": APP_NAME,
-        "version": APP_VERSION,
-    }
+    data = response.json()
+    assert set(data.keys()) == {"status", "app", "version", "database"}
+    assert data["app"] == APP_NAME
+    assert data["version"] == APP_VERSION
+    assert data["database"] in {"connected", "not_configured", "unavailable", "disconnected"}
+    if data["database"] == "connected":
+        assert data["status"] == "healthy"
+    else:
+        assert data["status"] == "degraded"
 
 
 def test_cors_origins_include_frontend_dev_origins():

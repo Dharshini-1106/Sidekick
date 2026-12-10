@@ -16,8 +16,14 @@ class RootResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    """Response for GET /api/health – basic liveness check."""
+    """Response for GET /api/health – basic liveness + database status.
+
+    `status` is "healthy" only when the database is connected.
+    `database` is one of: "connected", "not_configured", "unavailable",
+    "disconnected". It never contains connection strings or credentials.
+    """
 
     status: str
     app: str
     version: str
+    database: str

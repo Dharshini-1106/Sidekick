@@ -1,7 +1,9 @@
-# PrepMate AI backend – Phase 3 foundation only.
-# Future phases will add PyMongo (Phase 4) and Google Gen AI / LangGraph (Phases 6-7).
+# PrepMate AI backend – Phase 4: FastAPI foundation + MongoDB via PyMongo.
+# Future phases will add Google Gen AI / LangGraph (Phases 6-7).
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0
 pydantic>=2.7,<3.0
+pymongo>=4.10,<5.0
+python-dotenv>=1.0,<2.0
 pytest>=8.0,<10.0
 httpx>=0.27,<1.0
