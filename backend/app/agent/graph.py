@@ -22,15 +22,23 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agent.nodes import (
     ask_follow_up,
+    ask_follow_up_assistant,
     check_clarity,
     make_generate_and_save_plan_node,
+    make_generate_assistant_answer_node,
     make_generate_response_node,
+    make_persist_assistant_messages_node,
+    make_retrieve_assistant_context_node,
     make_retrieve_profile_node,
+    prepare_assistant_prompt,
+    route_after_assistant_clarity,
     route_after_clarity,
+    route_after_generate,
     route_after_retrieve_profile,
+    understand_assistant_question,
     understand_request,
 )
-from app.agent.state import AgentState, LearningPlanState
+from app.agent.state import AgentState, AssistantState, LearningPlanState
 from app.services.gemini_service import GeminiService
 
 
@@ -113,4 +121,78 @@ def build_learning_plan_graph(
         },
     )
     builder.add_edge("generate_and_save_plan", END)
+    return builder.compile()
+
+
+def _default_messages_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["messages"]
+
+
+def _default_sessions_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["learning_sessions"]
+
+
+def _route_after_retrieve_context(state: AssistantState) -> str:
+    return "end_with_error" if state.get("error") else "understand_question"
+
+
+def build_assistant_graph(
+    gemini_service=None,
+    profile_collection_provider=None,
+    plans_collection_provider=None,
+    messages_collection_provider=None,
+    sessions_collection_provider=None,
+):
+    """Compile the Phase 9 assistant subgraph around injected dependencies.
+
+    Flow: START -> retrieve_context -> understand_question
+              -> (clarify) ask_follow_up -> persist_messages -> END
+              -> (clear) prepare_prompt -> generate_answer
+              -> persist_messages (only on success) -> END
+    Providers are callables resolved at call time, so production reads
+    MongoDB after lifespan startup and tests inject fake collections.
+    """
+    service = gemini_service or GeminiService()
+    profile_provider = profile_collection_provider or _default_profile_collection
+    plans_provider = plans_collection_provider or _default_plans_collection
+    messages_provider = messages_collection_provider or _default_messages_collection
+    sessions_provider = sessions_collection_provider or _default_sessions_collection
+
+    builder = StateGraph(AssistantState)
+    builder.add_node(
+        "retrieve_context",
+        make_retrieve_assistant_context_node(profile_provider, plans_provider, messages_provider),
+    )
+    builder.add_node("understand_question", understand_assistant_question)
+    builder.add_node("ask_follow_up", ask_follow_up_assistant)
+    builder.add_node("prepare_prompt", prepare_assistant_prompt)
+    builder.add_node("generate_answer", make_generate_assistant_answer_node(service))
+    builder.add_node(
+        "persist_messages",
+        make_persist_assistant_messages_node(messages_provider, sessions_provider),
+    )
+
+    builder.add_edge(START, "retrieve_context")
+    builder.add_conditional_edges(
+        "retrieve_context",
+        _route_after_retrieve_context,
+        {"understand_question": "understand_question", "end_with_error": END},
+    )
+    builder.add_conditional_edges(
+        "understand_question",
+        route_after_assistant_clarity,
+        {"ask_follow_up": "ask_follow_up", "prepare_prompt": "prepare_prompt"},
+    )
+    builder.add_edge("ask_follow_up", "persist_messages")
+    builder.add_edge("prepare_prompt", "generate_answer")
+    builder.add_conditional_edges(
+        "generate_answer",
+        route_after_generate,
+        {"persist_messages": "persist_messages", "end": END},
+    )
+    builder.add_edge("persist_messages", END)
     return builder.compile()

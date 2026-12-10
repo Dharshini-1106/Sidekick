@@ -147,6 +147,24 @@ phases[{phase_number,name,weeks,objective,topics,daily_tasks,
 practice_activities,milestone}], milestones, status, progress_status,
 created_at, updated_at`.
 
+## Phase 9 – Learning assistant chat
+
+One personalized tutor turn per request. The backend loads the student's
+real profile + latest plan from MongoDB, detects intent/topic, answers via
+Gemini in the student's preferred explanation style, validates the reply,
+then saves the user + assistant messages (scoped by `user_id`/`session_id`).
+Missing profile/plan is not an error — it continues with available data and
+invents nothing. A genuinely unclear question gets a follow-up question
+(no Gemini call) and that turn is saved too.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/assistant/chat` | Body `{"user_id":"...","message":"...","session_id":"optional"}` → 200 `{"session_id","detected_intent","detected_topic","response","explanation_style_used","relevant_learning_plan_topic","next_suggested_action"}`. Omit `session_id` to start a new session (backend generates one and returns it). Errors: 503 Gemini not configured / DB down, 502 Gemini failure or empty/invalid reply (nothing saved), 422 validation (blank or >2000-char message). |
+
+Recent context = last 6 messages of the **same** `user_id` + `session_id`
+only. Practice generation, scoring, feedback and long-term memory are
+Phases 10–12 — intentionally not in this endpoint.
+
 ## Onboarding flow (run both servers)
 
 ```powershell

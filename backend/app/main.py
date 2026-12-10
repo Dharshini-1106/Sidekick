@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes.agent import router as agent_router
+from app.api.routes.assistant import router as assistant_router
 from app.api.routes.ai import router as ai_router
 from app.api.routes.health import router as health_router
 from app.api.routes.learning_plan import router as learning_plan_router
@@ -94,6 +95,8 @@ app.include_router(ai_router)
 app.include_router(agent_router)
 # Phase 8: personalized learning plans under /api/learning-plan.
 app.include_router(learning_plan_router)
+# Phase 9: personalized learning assistant chat under /api/assistant.
+app.include_router(assistant_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

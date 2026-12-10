@@ -59,15 +59,41 @@ Live behaviour without a Gemini key: unclear → 200 follow-up;
 clear → 503 not configured. Add a real key to `backend/.env` to
 enable generated answers (see `docs/API.md` Phase 6 section).
 
+## Phase 9 workflow (implemented)
+
+`build_assistant_graph(...)` in `app/agent/graph.py`, state
+`AssistantState`, helpers in `app/services/assistant_service.py`:
+
+```
+START -> retrieve_context -> understand_question
+              | error -> END
+              | unclear -> ask_follow_up -> persist_messages -> END
+              | clear   -> prepare_prompt -> generate_answer
+                              | error -> END (nothing saved)
+                              | ok -> persist_messages -> END
+```
+
+- **retrieve_context** loads the real `student_profiles` doc, latest
+  `learning_plans` doc, and the last 6 `messages` of this
+  `(user_id, session_id)` — all scoped, nothing invented when absent.
+- **understand_question** reuses Phase 7 intent logic; topic detection
+  checks difficult topics → plan topics → known topics.
+- **prepare_prompt** (`build_assistant_prompt`) builds the tutor prompt
+  with profile facts, plan summary, style instruction and session history.
+- **generate_answer** calls Gemini and validates non-empty output.
+- **persist_messages** ensures the `learning_sessions` doc and saves both
+  messages — only after success (or a follow-up), never on AI/DB errors.
+
+Endpoint: `POST /api/assistant/chat` (see `docs/API.md`). Tests:
+`backend/tests/test_assistant.py` (fake collections covering messages/
+sessions, stub Gemini).
+
 ## Not implemented yet (future phases, by design)
 
-- Student profile retrieval inside the graph (Phase 5 API exists;
-  graph does not read it yet)
-- Personalized learning plans (Phase 8)
 - Practice generation + verified evaluation (Phase 10)
 - Feedback collection, persistent memory, adaptive behaviour (Phases 11–12)
-- Session history / Session 1 vs Session 5 comparison (Phase 13)
-- Frontend chat integration (Phase 9), authentication
+- Session 1 vs Session 5 comparison demo (Phase 13)
+- Authentication
 
 The graph is modular: future nodes can be inserted between
 `check_clarity` and `generate_response` and routed with the same

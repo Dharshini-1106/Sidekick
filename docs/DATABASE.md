@@ -98,12 +98,20 @@ One row per study session. Session number makes Session 1 vs 5 possible.
 `{_id, user_id, session_id, session_number, started_at, ended_at,
 goal_text, topics_covered[], preferences_snapshot{}, summary}`
 
+> Written by Phase 9 assistant chat: created on the session's first
+> successful turn, `last_activity_at`/`topics_covered`/
+> `preferences_snapshot.explanation_style` updated on later turns.
+
 > `preferences_snapshot` freezes the preferences *used in that session*,
 > so comparison shows real change over time – never rewritten history.
 
 ### 6. messages
 Chat messages in a session (user + assistant).
 `{_id, user_id, session_id, role: "user"|"assistant", content, created_at}`
+
+> Written by Phase 9 assistant chat only after a successful Gemini reply
+> (or a clarification follow-up). The last 6 messages of the same
+> `(user_id, session_id)` are loaded as context for the next turn.
 
 ### 7. practice_questions
 Generated questions linked to topic + session.

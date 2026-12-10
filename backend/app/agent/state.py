@@ -60,3 +60,32 @@ class LearningPlanState(TypedDict):
     # "" | "profile_not_found" | "deadline_missing" | "gemini_not_configured"
     # | "gemini_failed" | "invalid_ai_output" | "database_unavailable"
     error: str
+
+
+class AssistantState(TypedDict):
+    """State for the Phase 9 learning-assistant workflow.
+
+    One turn = one invoke. `profile`/`learning_plan` are the student's
+    real MongoDB documents (or None when unavailable — never invented).
+    `recent_messages` holds the last few messages of THIS session only,
+    loaded before the current turn is saved.
+    """
+
+    user_id: str
+    session_id: str  # resolved by the service (provided or generated)
+    user_message: str
+    profile: dict | None
+    learning_plan: dict | None
+    recent_messages: list[dict]  # [{"role": ..., "content": ...}, ...] oldest-first
+    detected_intent: str
+    detected_topic: str
+    needs_clarification: bool
+    follow_up_question: str
+    explanation_style_used: str
+    relevant_learning_plan_topic: str
+    prompt: str  # internal: built by prepare node, never returned by the API
+    response: str
+    next_suggested_action: str
+    # "" | "gemini_not_configured" | "gemini_failed" | "invalid_response"
+    # | "database_unavailable"
+    error: str

@@ -77,3 +77,16 @@ export function updateLearningPlan(userId, payload) {
     body: JSON.stringify(payload),
   });
 }
+
+// Phase 9 learning-assistant API (real call; backend loads the student's
+// saved profile + latest plan, answers with Gemini, and saves the turn).
+export function sendAssistantMessage(userId, message, sessionId) {
+  return requestJson("/assistant/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      user_id: userId,
+      message,
+      session_id: sessionId || null,
+    }),
+  });
+}

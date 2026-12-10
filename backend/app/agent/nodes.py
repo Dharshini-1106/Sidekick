@@ -181,6 +181,149 @@ def make_generate_response_node(gemini_service: GeminiService):
 
 
 # ---------------------------------------------------------------------------
+# Phase 9 learning-assistant nodes.
+# Flow: retrieve_context -> understand_question -> (clarify | prepare_prompt
+# -> generate_answer) -> persist_messages -> END. Providers are callables
+# resolved at call time (production: MongoDB after lifespan; tests: fakes).
+# ---------------------------------------------------------------------------
+
+from app.agent.state import AssistantState  # noqa: E402
+from app.services.assistant_service import (  # noqa: E402
+    InvalidAssistantResponse,
+    build_assistant_prompt,
+    detect_topic,
+    ensure_session,
+    explanation_style_for,
+    load_recent_messages,
+    new_session_id,
+    next_suggested_action,
+    relevant_plan_topic,
+    save_message,
+    validate_assistant_response,
+)
+from app.services.learning_plan_service import get_latest_plan  # noqa: E402
+
+
+def make_retrieve_assistant_context_node(profile_provider, plans_provider, messages_provider):
+    """Node 1: load REAL profile + latest plan + this session's recent messages.
+
+    Missing profile/plan is NOT an error — the assistant continues with
+    whatever is available and invents nothing. DB failures are errors.
+    """
+
+    def retrieve_context(state: AssistantState) -> dict:
+        session_id = state.get("session_id") or new_session_id()
+        try:
+            profile = profile_provider().find_one({"user_id": state["user_id"]})
+            plan = get_latest_plan(plans_provider(), state["user_id"])
+            recent = load_recent_messages(messages_provider(), state["user_id"], session_id)
+        except (DatabaseConnectionError, PyMongoError):
+            return {"session_id": session_id, "profile": None, "learning_plan": None, "recent_messages": [], "error": "database_unavailable"}
+        return {
+            "session_id": session_id,
+            "profile": profile,
+            "learning_plan": plan,
+            "recent_messages": recent,
+            "error": "",
+        }
+
+    return retrieve_context
+
+
+def understand_assistant_question(state: AssistantState) -> dict:
+    """Node 2: intent/topic + genuine-clarity check (reuses Phase 7 logic)."""
+    phase7 = understand_request({"user_message": state.get("user_message", "")})  # type: ignore[arg-type]
+    topic = detect_topic(state.get("user_message", ""), state.get("profile"), state.get("learning_plan"))
+    missing = list(phase7.get("missing_information", []))
+    if topic and phase7.get("detected_intent") in ("learn_concept", "practice", "general_placement", "interview_prep"):
+        missing = []  # a named topic is enough to teach around
+    needs_clarification = bool(missing)
+    follow_up = ""
+    if needs_clarification:
+        follow_up = (
+            f"To explain this well, could you tell me {', '.join(missing)}? "
+            "For example: 'I want to become a Java Developer and learn SQL JOINs.'"
+        )
+    return {
+        "detected_intent": phase7.get("detected_intent", "general_placement"),
+        "detected_topic": topic,
+        "needs_clarification": needs_clarification,
+        "follow_up_question": follow_up,
+        "explanation_style_used": explanation_style_for(state.get("profile")),
+        "relevant_learning_plan_topic": relevant_plan_topic(topic, state.get("learning_plan")),
+        "next_suggested_action": next_suggested_action(phase7.get("detected_intent", ""), topic),
+    }
+
+
+def route_after_assistant_clarity(state: AssistantState) -> str:
+    return "ask_follow_up" if state.get("needs_clarification") else "prepare_prompt"
+
+
+def ask_follow_up_assistant(state: AssistantState) -> dict:
+    """Branch node: follow-up question becomes the response (no Gemini call)."""
+    return {"response": state.get("follow_up_question", "")}
+
+
+def prepare_assistant_prompt(state: AssistantState) -> dict:
+    """Node 3: build the personalized prompt from retrieved context."""
+    prompt = build_assistant_prompt(
+        profile=state.get("profile"),
+        learning_plan=state.get("learning_plan"),
+        recent_messages=state.get("recent_messages", []),
+        message=state.get("user_message", ""),
+        intent=state.get("detected_intent", ""),
+        topic=state.get("detected_topic", ""),
+        relevant_plan_topic_name=state.get("relevant_learning_plan_topic", ""),
+    )
+    return {"prompt": prompt}
+
+
+def make_generate_assistant_answer_node(gemini_service: GeminiService):
+    """Node 4: call Gemini and validate the reply before it can be saved/shown."""
+
+    def generate_answer(state: AssistantState) -> dict:
+        try:
+            text = gemini_service.generate(state.get("prompt", ""))
+            validated = validate_assistant_response(text)
+        except GeminiNotConfigured:
+            return {"response": "", "error": "gemini_not_configured"}
+        except GeminiRequestError:
+            return {"response": "", "error": "gemini_failed"}
+        except InvalidAssistantResponse:
+            return {"response": "", "error": "invalid_response"}
+        return {"response": validated, "error": ""}
+
+    return generate_answer
+
+
+def route_after_generate(state: AssistantState) -> str:
+    return "end" if state.get("error") else "persist_messages"
+
+
+def make_persist_assistant_messages_node(messages_provider, sessions_provider):
+    """Node 5: save the real user + assistant messages and touch the session."""
+
+    def persist_messages(state: AssistantState) -> dict:
+        try:
+            sessions = sessions_provider()
+            messages = messages_provider()
+            ensure_session(
+                sessions,
+                state["user_id"],
+                state["session_id"],
+                state.get("detected_topic", ""),
+                state.get("explanation_style_used", "simple"),
+            )
+            save_message(messages, state["user_id"], state["session_id"], "user", state.get("user_message", ""))
+            save_message(messages, state["user_id"], state["session_id"], "assistant", state.get("response", ""))
+        except (DatabaseConnectionError, PyMongoError):
+            return {"error": "database_unavailable"}
+        return {"error": ""}
+
+    return persist_messages
+
+
+# ---------------------------------------------------------------------------
 # Phase 8 learning-plan subgraph nodes.
 # Collection access goes through provider callables so production resolves
 # MongoDB at call time (after lifespan startup) and tests inject fakes.

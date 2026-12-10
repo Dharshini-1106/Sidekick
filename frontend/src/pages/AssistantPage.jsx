@@ -1,12 +1,108 @@
-import { Bot, Send } from "lucide-react";
-import BackendNotice from "../components/BackendNotice.jsx";
+import { useEffect, useRef, useState } from "react";
+import { Bot, RotateCcw, Send, User } from "lucide-react";
+import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { sendAssistantMessage } from "../services/api.js";
 
-// Learning assistant SHELL (Phase 2). The input is disabled and no sample
-// AI replies are shown, because faking AI answers would be misleading.
-// Gemini + LangGraph teaching arrives in Phases 6, 7 and 9.
-const sampleTopics = ["Java loops", "SQL JOINs", "Python functions", "DSA arrays", "Aptitude percentages"];
+// Learning assistant (Phase 9): real chat with the backend.
+// The backend loads this student's saved profile + latest learning plan,
+// detects intent/topic, answers with Gemini in their preferred style,
+// and saves the turn under a session id. Nothing here is faked:
+// errors are shown honestly and no sample AI replies are rendered.
+
+const suggestionTopics = [
+  "Java loops",
+  "SQL JOINs",
+  "Python functions",
+  "DSA arrays",
+  "Aptitude percentages",
+];
+
+function newSessionId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `session-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const INTENT_LABELS = {
+  learning_plan: "Learning plan",
+  learn_concept: "Learn concept",
+  practice: "Practice",
+  interview_prep: "Interview prep",
+  general_placement: "Placement guidance",
+};
 
 export default function AssistantPage() {
+  const [messages, setMessages] = useState([
+    {
+      role: "assistant",
+      content:
+        "Hi! I'm PrepMate, your placement-preparation tutor. Ask me to explain a concept, " +
+        "and I'll answer using your saved profile and learning plan — in the explanation " +
+        "style you chose at onboarding. Try a topic chip below or type your own question.",
+      meta: null,
+    },
+  ]);
+  const [input, setInput] = useState("");
+  const [sessionId, setSessionId] = useState(() => newSessionId());
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, sending]);
+
+  async function ask(question) {
+    const text = question.trim();
+    if (!text || sending) return;
+    setError("");
+    setMessages((prev) => [...prev, { role: "user", content: text, meta: null }]);
+    setInput("");
+    setSending(true);
+    try {
+      const reply = await sendAssistantMessage(DEV_USER_ID, text, sessionId);
+      // The backend resolves/generates the session id; keep using it.
+      if (reply.session_id) setSessionId(reply.session_id);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: reply.response,
+          meta: {
+            intent: reply.detected_intent,
+            topic: reply.detected_topic,
+            style: reply.explanation_style_used,
+            planTopic: reply.relevant_learning_plan_topic,
+            nextAction: reply.next_suggested_action,
+          },
+        },
+      ]);
+    } catch (err) {
+      setError(
+        err.message ||
+          "The assistant could not reply right now. Check that the backend is running and try again."
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function startNewConversation() {
+    setSessionId(newSessionId());
+    setError("");
+    setInput("");
+    setMessages([
+      {
+        role: "assistant",
+        content:
+          "New conversation started. Your previous chats stay saved under their own " +
+          "session — ask me anything about your preparation.",
+        meta: null,
+      },
+    ]);
+  }
+
   return (
     <main className="page">
       <div className="page-head">
@@ -14,54 +110,122 @@ export default function AssistantPage() {
           <Bot size={24} aria-hidden /> Learning Assistant
         </h2>
         <p>
-          This is the layout for asking questions and learning concepts. The AI
-          teaching itself connects in Phase 9 — until then, nothing is sent
-          anywhere.
+          Ask PrepMate to teach concepts for your placement preparation. Answers adapt
+          to your saved profile (goals, difficult topics, explanation style) and your
+          latest learning plan, and every turn is saved to this session in MongoDB.
         </p>
       </div>
 
-      <BackendNotice phaseText="Gemini (Phase 6) and the LangGraph workflow (Phase 7) will power this chat in Phase 9." />
-
-      <div style={{ height: 16 }} />
-      <section className="card" aria-label="Assistant chat preview">
+      <section className="card" aria-label="Assistant chat">
         <h3>
-          Ask PrepMate <span className="pill pill-grey">Chat not connected yet</span>
+          Ask PrepMate{" "}
+          <span className="pill pill-green">Live — Gemini via backend</span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ float: "right" }}
+            onClick={startNewConversation}
+            disabled={sending}
+          >
+            <RotateCcw size={15} /> New conversation
+          </button>
         </h3>
 
-        <div className="chip-row" aria-label="Example topics (disabled in Phase 2)">
-          {sampleTopics.map((t) => (
-            <button key={t} type="button" className="chip" disabled>
+        <div className="chip-row" aria-label="Suggested topics">
+          {suggestionTopics.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className="chip"
+              disabled={sending}
+              onClick={() => ask(`Explain ${t} simply with an example.`)}
+            >
               {t}
             </button>
           ))}
         </div>
 
-        <div className="chat-box">
-          <div className="notice">
-            <Bot size={19} />
-            <p>
-              In Phase 9 this empty space will show the conversation. Sample AI
-              replies are deliberately not drawn here, so the design never
-              pretends the AI has answered.
-            </p>
-          </div>
+        <div className="chat-box" aria-live="polite">
+          {messages.map((msg, index) => (
+            <div
+              key={index}
+              className={`chat-bubble ${
+                msg.role === "user" ? "bubble-user" : "bubble-assistant"
+              }`}
+            >
+              <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, opacity: 0.85 }}>
+                {msg.role === "user" ? <User size={14} /> : <Bot size={14} />}
+                <strong style={{ fontSize: "0.78rem" }}>
+                  {msg.role === "user" ? "You" : "PrepMate"}
+                </strong>
+              </div>
+              {msg.content}
+              {msg.meta && (
+                <>
+                  <div className="chat-meta">
+                    {msg.meta.intent && (
+                      <span className="pill pill-blue">
+                        {INTENT_LABELS[msg.meta.intent] || msg.meta.intent}
+                      </span>
+                    )}
+                    {msg.meta.topic && (
+                      <span className="pill pill-grey">Topic: {msg.meta.topic}</span>
+                    )}
+                    {msg.meta.style && (
+                      <span className="pill pill-grey">Style: {msg.meta.style}</span>
+                    )}
+                    {msg.meta.planTopic && (
+                      <span className="pill pill-green">In your plan: {msg.meta.planTopic}</span>
+                    )}
+                  </div>
+                  {msg.meta.nextAction && (
+                    <div className="chat-next-action">Next: {msg.meta.nextAction}</div>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+          {sending && (
+            <div className="chat-bubble bubble-assistant bubble-loading">
+              PrepMate is thinking — loading your profile, plan and this session's
+              earlier messages…
+            </div>
+          )}
+          <div ref={bottomRef} />
         </div>
+
+        {error && (
+          <div className="notice notice-error" role="alert" style={{ marginBottom: 12 }}>
+            <p>{error}</p>
+          </div>
+        )}
 
         <form
           className="chat-input-row"
-          onSubmit={(e) => e.preventDefault()}
-          aria-label="Assistant input (disabled in Phase 2)"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(input);
+          }}
+          aria-label="Assistant input"
         >
           <input
             type="text"
-            placeholder="Type your question here once Phase 9 is live…"
-            disabled
-            aria-disabled="true"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask, e.g. “Explain SQL JOINs with a small example”"
+            disabled={sending}
+            maxLength={2000}
+            aria-label="Your question"
           />
-          <button type="submit" className="btn" disabled>
-            <Send size={16} /> Send
+          <button type="submit" className="btn" disabled={sending || !input.trim()}>
+            <Send size={16} /> {sending ? "Sending…" : "Send"}
           </button>
         </form>
+        <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 10 }}>
+          Demo user <code>{DEV_USER_ID}</code> · session{" "}
+          <code>{sessionId.slice(0, 8)}…</code> · “New conversation” starts a fresh
+          session without deleting saved history.
+        </p>
       </section>
     </main>
   );
