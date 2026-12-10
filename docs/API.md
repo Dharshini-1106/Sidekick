@@ -186,7 +186,7 @@ when present (missing profile/plan still generates from the requested topic).
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/practice/generate` | Body `{"user_id":"...","topic":"SQL","difficulty":"easy|medium|hard","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. Errors: 503 Gemini not configured / DB down, 502 Gemini failure or invalid/incomplete AI questions, 422 validation. |
+| `POST /api/practice/generate` | Body `{"user_id":"...","topic":"SQL","difficulty":"easy|medium|hard|adaptive","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty (difficulty actually used), difficulty_selection:"manual|adaptive", difficulty_reason, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. `difficulty:"adaptive"` (Phase 12) resolves from the student's real history (see below); an explicit easy/medium/hard always wins. Errors: 503 Gemini not configured / DB down (incl. adaptive lookup failure — nothing generated), 502 Gemini failure or invalid/incomplete AI questions, 422 validation. |
 | `POST /api/practice/submit` | Body `{"user_id":"...","question_id":"...","answer":"..."}` (MCQ answer = exact option text) → 201 `{…, submitted_answer, is_correct, marks_awarded, max_marks, feedback, correct_answer, explanation, key_concepts_covered[], missing_points[]}`. Errors: 404 question not found for this user, 422 answer not among MCQ options / validation, 503 Gemini not configured / DB down, 502 Gemini failure or invalid evaluation (nothing saved). |
 | `GET /api/practice/{user_id}/history` | Newest-first attempts (max 50): `{user_id, total_attempts, results:[{question_id, topic, difficulty, question_type, submitted_answer, is_correct, marks_awarded, max_marks, feedback}]}`. Unknown user → 200 with empty list. |
 
@@ -209,8 +209,9 @@ un-confirm it. Confirmed preferences, repeatedly-reported difficult topics
 `learning_preferences` (one doc per user); a template summary +
 observations are upserted into `long_term_memory` (one doc per user —
 refreshing never duplicates). The assistant loads both as read-only prompt
-context when present and continues normally when absent. Automatic
-adaptation from memory is Phase 12 — not implemented here.
+context when present and continues normally when absent. Phase 11 only
+makes the memory available; Phase 12 (below) turns it into changed
+teaching/practice behaviour.
 
 | Endpoint | Description |
 |---|---|
@@ -218,6 +219,90 @@ adaptation from memory is Phase 12 — not implemented here.
 | `GET /api/feedback/{user_id}?limit=20` | Recent feedback newest-first (limit 1–100): `{user_id, count, feedback:[…]}`. |
 | `GET /api/memory/{user_id}` | `{user_id, has_memory, summary, confirmed_preferences[], difficult_topics[], observations[], feedback_count, last_feedback_at, updated_at}`. No memory yet → 200 with `has_memory:false` and empty fields. |
 | `POST /api/memory/{user_id}/refresh` | Rebuilds preferences+memory by replaying stored feedback; returns the memory object (same shape as GET). Idempotent — still one doc per user. |
+
+## Phase 12 – Adaptive learning behaviour
+
+PrepMate visibly changes behaviour from the student's **real stored**
+documents — `learning_preferences` + `long_term_memory` (Phase 11),
+`assessment_results` (Phase 10) and `feedback` (Phase 11). Everything is
+**deterministic — no Gemini call, no new collection, nothing stored
+extra**: recommendations are recomputed from those documents on every
+request (`app/services/adaptive_service.py`), so they can never drift
+from the underlying evidence. A single low score or comment changes
+nothing on its own.
+
+Difficulty rules (attempt score % = `marks_awarded / max_marks × 100`,
+marks computed by the backend in Phase 10):
+
+- Loads the last **20** scored attempts; difficulty uses the last **10**.
+- Fewer than **3** scored attempts → `sufficient_data:false`,
+  `recommended_difficulty:null`, `score_trend:"insufficient"` and an
+  honest reason ("needs at least 3…"). Practice `difficulty:"adaptive"`
+  then falls back to **medium** with that reason in `difficulty_reason`.
+- Average **<50%** → recommend **easy** ("rebuild basics first").
+- Average **≥80%** → step **one level up** from the level mostly
+  attempted (mode level; already hard stays hard).
+- Average **50–79%** → keep the mode level.
+- Trend compares first vs second half of the window (±10% →
+  `improving`/`declining`, otherwise `steady`) and is appended to the reason.
+
+Topic recommendations (each with `action`, `reason`, `priority` and an
+`evidence` block — attempts, average %, incorrect attempts, feedback
+reports, source):
+
+- From attempts: needs **≥2 attempts** on the topic; average <50% →
+  revise-basics action (**high** priority at ≥3 attempts, else medium);
+  ≥80% at ≥3 attempts → low-priority "strong, keep practising"; <70% →
+  medium "practise more"; 70–79% → no recommendation (performing fine).
+- From feedback only: topic reported difficult (Phase 11 signal) in
+  **≥2** feedback docs → medium-priority "revisit with worked examples".
+- `weak_topics` = topics with high/medium priority recommendations.
+
+Teaching recommendations come only from **confirmed** Phase 11
+preferences (≥2 supporting signals, support > opposition): simple
+explanations, step-by-step, more practical examples, shorter
+explanations, more practice — plus ≥2 "too hard"/"too easy" practice
+difficulty notes. Contradictory feedback removes them again.
+
+Where adaptation is applied (behaviour change, not just a report):
+
+- **Assistant chat**: `retrieve_context` also computes recommendations
+  and `prepare_prompt` adds an "Adaptive guidance" block (teaching
+  lines, recommended difficulty + reason, top weak topics with
+  evidence) to the Gemini prompt. The guidance actually used is frozen
+  into the session's `preferences_snapshot["adaptive_guidance"]`
+  (max 5 lines) for transparency. If the adaptive load fails, chat
+  continues with profile/plan/preferences/memory and no adaptive block.
+- **Practice generation**: `difficulty:"adaptive"` uses the recommended
+  difficulty for the prompt, the saved questions and the response
+  (`difficulty_selection:"adaptive"`, `difficulty_reason` explains the
+  evidence, e.g. "Recent average is 90% across the last 4 attempts…").
+  An explicit easy/medium/hard choice **always overrides** the
+  recommendation (`difficulty_selection:"manual"`).
+- **UI**: `AdaptiveLearning` panel on the Assistant and Practice pages
+  shows the recommended difficulty, reason/evidence, confirmed
+  preferences, teaching recommendations and topic recommendations, and
+  refreshes after feedback/practice activity.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/adaptive/{user_id}` | `{user_id, sufficient_data, recommended_difficulty:"easy|medium|hard|null", difficulty_reason, attempts_reviewed, average_score_percent, score_trend:"improving|declining|steady|insufficient", level_attempts{}, confirmed_preferences[], teaching_recommendations[], weak_topics[], topic_recommendations[{topic, action, reason, priority, evidence{attempts, average_percent, incorrect_attempts, feedback_reports, source}}], feedback_count}`. Unknown user → 200 with `sufficient_data:false` and empty lists (never fabricated). Errors: 503 DB down. No Gemini call. |
+
+Example (struggling learner vs strong learner, same code path):
+repeated low SQL scores (avg 30%) + two "explain simply" feedback →
+`easy`, SQL high-priority revision, "Use simple explanations…";
+consistently high Java scores (avg 90% at medium) → `hard`, Java
+low-priority, no weak topics. Verified live against Atlas with
+throwaway users (documents cleaned up afterwards) and covered by
+`backend/tests/test_adaptive.py`.
+
+Limitations: `is_correct` for MCQ is all-or-nothing (Phase 10), so
+"incorrect_attempts" counts any non-100% MCQ attempt even at 90%
+average — the average % is the primary signal. Recommendations only
+look at the last 20 attempts / 10-attempt difficulty window.
+`long_term_memory.strengths` is still not populated; strong topics are
+derived live from attempts instead. Session 1 vs Session 5 comparison
+dashboard is Phase 13.
 
 ## Onboarding flow (run both servers)
 

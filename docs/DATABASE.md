@@ -156,7 +156,11 @@ place on every feedback submit/refresh; never copies full conversations.
 weak_areas[] (mirror of difficult_topics), preferences{...booleans},
 observations[], feedback_count, last_feedback_at, created_at, updated_at}`.
 `strengths`/`completed_topics` from the original plan are intentionally
-**not** populated yet — they need assessment evidence (Phase 12+).
+**not** populated yet — Phase 12 derives strong/weak topics live from
+`assessment_results` on every request instead of storing them here, so
+they can never disagree with the attempts. No new collection was added
+in Phase 12; `learning_sessions.preferences_snapshot` additionally
+freezes up to 5 `adaptive_guidance` lines actually used in that session.
 
 ## Relationships
 
@@ -174,16 +178,42 @@ users.user_id
 
 ## How Adaptation Actually Works (no faking)
 
+Phase 11 storage (unchanged in Phase 12):
+
 ```text
-Session 1: feedback {likes_simple_examples: true, wants_more_practice: true}
-           -> saved to `feedback`
-           -> memory_service copies it into `long_term_memory.preferences`
-Session 2-4: LangGraph node `retrieve_memory` loads long_term_memory,
-             prompt builder uses short + example-led style, more practice.
-Session 5:  session doc stores preferences_snapshot used that day;
-             comparison page reads sessions 1 and 5 + feedback + scores
-             from MongoDB and shows the real difference.
+feedback submitted -> saved to `feedback`
+-> memory_service derives signals -> `learning_preferences` (confirmed
+   only at >=2 supporting signals and support > oppose)
+-> template summary/observations -> `long_term_memory`
 ```
+
+Phase 12 behaviour (implemented, deterministic — `adaptive_service.py`
+recomputes from the real documents on every request; nothing extra is
+stored and no Gemini call is made):
+
+```text
+GET /api/adaptive/{user_id}  (also used internally by assistant + practice)
+  reads: learning_preferences + long_term_memory   (confirmed preferences)
+         assessment_results  last 20 attempts, difficulty window = last 10
+         feedback            per-topic difficulty reports (Phase 11 signal)
+  writes: <nothing>
+
+  <3 scored attempts        -> sufficient_data:false, no difficulty guess
+  recent average <50%       -> recommend easy + revise weak topics
+  recent average >=80%      -> recommend one level up from mode level
+  recent average 50-79%     -> keep mode level
+  topic: >=2 attempts or >=2 feedback reports -> action + reason + evidence
+
+Assistant: guidance block added to the Gemini prompt; the lines actually
+used are frozen in learning_sessions.preferences_snapshot.adaptive_guidance.
+Practice: difficulty:"adaptive" generates at the recommended difficulty
+(response explains why); an explicit easy/medium/hard always overrides.
+```
+
+Session 1 vs Session 5 comparison (Phase 13, not yet built): the
+comparison page will read `learning_sessions` snapshots (including the
+Phase 12 `adaptive_guidance`) plus feedback and scores and show the real
+difference.
 
 Indexes (created in Phase 4 on startup, idempotent — safe every run):
 `{user_id:1}` on every user-scoped collection (unique on `users`,

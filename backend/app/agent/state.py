@@ -81,6 +81,9 @@ class AssistantState(TypedDict):
     # the assistant then continues normally and invents nothing)
     learning_preferences: dict | None
     memory: dict | None
+    # Phase 12: adaptive guidance computed from real attempts/feedback
+    adaptive_context: str  # formatted prompt block, "" when no data
+    adaptive_recommendations: dict | None
     detected_intent: str
     detected_topic: str
     needs_clarification: bool
@@ -108,7 +111,12 @@ class PracticeState(TypedDict):
     user_id: str
     # generation inputs
     topic: str
-    difficulty: str
+    difficulty: str  # requested: easy|medium|hard|adaptive
+    # Phase 12: resolved difficulty actually used + why (manual choices win)
+    resolved_difficulty: str
+    difficulty_selection: str  # "manual" | "adaptive"
+    difficulty_reason: str
+    adaptive_recommendations: dict | None
     question_type: str  # "mcq" | "short_answer"
     count: int
     profile: dict | None

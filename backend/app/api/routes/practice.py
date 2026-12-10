@@ -76,6 +76,10 @@ def _practice_state(**overrides):
         "user_id": "",
         "topic": "",
         "difficulty": "medium",
+        "resolved_difficulty": "",
+        "difficulty_selection": "manual",
+        "difficulty_reason": "",
+        "adaptive_recommendations": None,
         "question_type": "mcq",
         "count": 3,
         "profile": None,
@@ -122,9 +126,13 @@ def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practi
     return GeneratePracticeResponse(
         user_id=payload.user_id,
         topic=payload.topic,
-        difficulty=payload.difficulty,
+        # Phase 12: report the RESOLVED difficulty actually used (manual
+        # choice, or adaptive recommendation / Medium fallback) + why.
+        difficulty=result.get("resolved_difficulty") or payload.difficulty,
         question_type=payload.question_type,
         questions=[student_view(doc) for doc in result.get("questions") or []],
+        difficulty_selection=result.get("difficulty_selection") or "manual",
+        difficulty_reason=result.get("difficulty_reason") or "",
     )
 
 

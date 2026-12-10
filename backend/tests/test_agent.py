@@ -1,9 +1,3 @@
-"""Phase 7 LangGraph + agent endpoint tests — stub Gemini, no key/network.
-
-The graph accepts any object with a `generate(prompt) -> str` method, so
-tests inject a recording stub instead of the real GeminiService.
-"""
-
 import pytest
 from fastapi.testclient import TestClient
 

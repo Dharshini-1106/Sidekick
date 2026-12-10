@@ -102,7 +102,7 @@ def build_learning_plan_graph(
     """Compile the Phase 8 plan subgraph around injected dependencies.
 
     Flow: START -> retrieve_profile -> (found) generate_and_save_plan -> END
-                                 \-----> END (error state, e.g. no profile)
+                                 -----> END (error state, e.g. no profile)
     Providers are callables resolved at call time, so production reads
     MongoDB after lifespan startup and tests inject fake collections.
     """
@@ -169,6 +169,8 @@ def build_assistant_graph(
     sessions_collection_provider=None,
     preferences_collection_provider=None,
     memory_collection_provider=None,
+    assessments_collection_provider=None,
+    feedback_collection_provider=None,
 ):
     """Compile the Phase 9 assistant subgraph around injected dependencies.
 
@@ -189,12 +191,16 @@ def build_assistant_graph(
     # defaults are safe even where no memory exists yet.
     preferences_provider = preferences_collection_provider or _default_preferences_collection
     memory_provider = memory_collection_provider or _default_memory_collection
+    # Phase 12: attempts/feedback feed the optional adaptive-context branch.
+    assessments_provider = assessments_collection_provider or _default_assessments_collection
+    feedback_provider = feedback_collection_provider or _default_feedback_collection
 
     builder = StateGraph(AssistantState)
     builder.add_node(
         "retrieve_context",
         make_retrieve_assistant_context_node(
-            profile_provider, plans_provider, messages_provider, preferences_provider, memory_provider
+            profile_provider, plans_provider, messages_provider, preferences_provider, memory_provider,
+            assessments_provider=assessments_provider, feedback_provider=feedback_provider,
         ),
     )
     builder.add_node("understand_question", understand_assistant_question)
@@ -240,16 +246,28 @@ def _default_assessments_collection():
     return mongo_manager.get_database()["assessment_results"]
 
 
+def _default_feedback_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["feedback"]
+
+
 def build_practice_generation_graph(
     gemini_service=None,
     profile_collection_provider=None,
     plans_collection_provider=None,
     questions_collection_provider=None,
+    assessments_collection_provider=None,
+    preferences_collection_provider=None,
+    memory_collection_provider=None,
+    feedback_collection_provider=None,
 ):
     """Compile the Phase 10 question-generation subgraph.
 
     Flow: START -> load_context -> generate_and_save_questions -> END
     (context loads are optional; errors end via the error state).
+    Phase 12: load_context also resolves difficulty="adaptive" from the
+    student's real attempts/feedback (manual choices always win).
     """
     service = gemini_service or GeminiService()
     builder = StateGraph(PracticeState)
@@ -258,6 +276,10 @@ def build_practice_generation_graph(
         make_load_practice_context_node(
             profile_collection_provider or _default_profile_collection,
             plans_collection_provider or _default_plans_collection,
+            assessments_collection_provider or _default_assessments_collection,
+            preferences_collection_provider or _default_preferences_collection,
+            memory_collection_provider or _default_memory_collection,
+            feedback_collection_provider or _default_feedback_collection,
         ),
     )
     builder.add_node(

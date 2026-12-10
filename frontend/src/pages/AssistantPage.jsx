@@ -4,6 +4,7 @@ import { DEV_USER_ID } from "../context/StudentContext.jsx";
 import { sendAssistantMessage } from "../services/api.js";
 import FeedbackForm from "../components/FeedbackForm.jsx";
 import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
+import AdaptiveLearning from "../components/AdaptiveLearning.jsx";
 
 // Learning assistant (Phase 9): real chat with the backend.
 // The backend loads this student's saved profile + latest learning plan,
@@ -248,6 +249,11 @@ export default function AssistantPage() {
       <div style={{ height: 16 }} />
 
       <MemoryAndFeedback refreshKey={memoryRefreshKey} />
+
+      <div style={{ height: 16 }} />
+
+      {/* Phase 12: what PrepMate adapted from your feedback + attempts */}
+      <AdaptiveLearning refreshKey={memoryRefreshKey} />
     </main>
   );
 }

@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routes.adaptive import router as adaptive_router
 from app.api.routes.agent import router as agent_router
 from app.api.routes.assistant import router as assistant_router
 from app.api.routes.ai import router as ai_router
@@ -103,6 +104,8 @@ app.include_router(assistant_router)
 app.include_router(practice_router)
 # Phase 11: feedback collection + persistent memory.
 app.include_router(feedback_router)
+# Phase 12: adaptive learning recommendations.
+app.include_router(adaptive_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

@@ -141,3 +141,9 @@ export function refreshMemory(userId) {
     method: "POST",
   });
 }
+
+// Phase 12 adaptive recommendations (computed deterministically on the
+// backend from this student's real feedback + practice attempts).
+export function getAdaptiveRecommendations(userId) {
+  return requestJson(`/adaptive/${encodeURIComponent(userId)}`);
+}

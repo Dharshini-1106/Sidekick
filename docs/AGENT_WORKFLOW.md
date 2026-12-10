@@ -130,18 +130,66 @@ signals → confirmed preferences (≥2 supporting signals, support > oppose)
 → one-doc-per-user upserts in `learning_preferences` + `long_term_memory`.
 No Gemini and no new graph nodes are involved in extraction.
 
-Assistant integration (context only, **not** adaptive behaviour): the
+Assistant integration (context only): the
 existing assistant `retrieve_context` node now also loads
 `learning_preferences` + `long_term_memory` in a failure-swallowing
 optional branch (missing/DB-error → `None`, chat continues normally).
 `prepare_prompt` passes them to `build_assistant_prompt`, which adds a
 "Student feedback memory" block (confirmed labels, difficult topics,
-summary) only when data exists. Phase 12 will decide how memory changes
-teaching behaviour; Phase 11 only makes the memory available.
+summary) only when data exists. Phase 12 (below) decides how memory
+changes teaching behaviour.
+
+## Phase 12 adaptive learning (implemented, deterministic — no new graph)
+
+`GET /api/adaptive/{user_id}` calls `app/services/adaptive_service.py`
+directly (no graph node, no Gemini): it loads the student's real
+`learning_preferences`, `long_term_memory`, last 20
+`assessment_results` and `feedback`, and computes a difficulty
+recommendation (<3 scored attempts in the last-10 window → insufficient,
+never a guess; <50% → easy; ≥80% → one level up from the mode level;
+else keep mode level), per-topic recommendations (≥2 attempts or ≥2
+feedback reports, each with evidence) and teaching recommendations
+(Phase 11 confirmed preferences only). See `docs/API.md` for the exact
+thresholds. The graph builders gained optional collection providers
+(defaulting to the real MongoDB manager) so tests inject fakes.
+
+Assistant graph (`build_assistant_graph`) — adaptive branch inside the
+existing nodes, failure-swallowing like the Phase 11 branch:
+
+```
+retrieve_context: profile + plan + preferences/memory (Phase 11)
+                  + assessments/feedback -> compute_recommendations
+                  -> build_assistant_context -> state["adaptive_context"]
+                  (load failure clears ONLY the adaptive fields)
+prepare_prompt:   build_assistant_prompt(..., adaptive_context=...)
+                  -> "Adaptive guidance" prompt block when present
+persist_messages: ensure_session(..., adaptive_guidance=[...<=5 lines])
+                  -> frozen in preferences_snapshot for transparency
+```
+
+Practice generation graph (`build_practice_generation_graph`) —
+difficulty resolution in `load_context` before generation:
+
+```
+difficulty="adaptive" -> compute_recommendations
+                         -> resolved_difficulty + selection + reason
+                         (insufficient history -> medium + honest reason)
+difficulty="easy|medium|hard" -> manual choice always wins (no lookup
+                         needed, no adaptive DB failure can block it)
+                         -> generate_and_save_questions uses the resolved
+                            difficulty; response reports what was used
+```
+
+Both branches degrade safely: assistant chat keeps working without the
+adaptive block; practice with `difficulty:"adaptive"` returns 503 and
+saves nothing if the adaptive lookup's database is down (a manual
+difficulty never touches that lookup). Tests:
+`backend/tests/test_adaptive.py` (two contrasting histories produce
+opposite recommendations; manual override; insufficient-history
+fallback; DB-failure 503 with nothing generated).
 
 ## Not implemented yet (future phases, by design)
 
-- Adaptive learning behaviour from memory (Phase 12)
 - Session 1 vs Session 5 comparison demo (Phase 13)
 - Authentication
 

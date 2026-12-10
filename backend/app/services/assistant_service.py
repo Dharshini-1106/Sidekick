@@ -155,6 +155,7 @@ def build_assistant_prompt(
     relevant_plan_topic_name: str,
     learning_preferences: dict | None = None,
     memory: dict | None = None,
+    adaptive_context: str = "",
 ) -> str:
     """Build the tutor prompt from real stored data + this session's history."""
     if profile:
@@ -199,6 +200,7 @@ def build_assistant_prompt(
         f"Saved student profile:\n{profile_block}\n\n"
         f"Saved learning plan:\n{_plan_summary(learning_plan)}\n\n"
         f"{_memory_block(learning_preferences, memory)}"
+        f"{adaptive_context or ''}"
         f"Detected intent: {intent}\n"
         f"Detected topic: {topic or 'not detected'}\n"
         f"Matching learning-plan topic: {relevant_plan_topic_name or 'none'}\n"
@@ -245,12 +247,19 @@ def _next_session_number(sessions_collection, user_id: str) -> int:
     return 1
 
 
-def ensure_session(sessions_collection, user_id: str, session_id: str, topic: str, style_used: str) -> dict:
-    """Return the session document, creating it on first message. Never deletes."""
+def ensure_session(sessions_collection, user_id: str, session_id: str, topic: str, style_used: str, adaptive_guidance: list[str] | None = None) -> dict:
+    """Return the session document, creating it on first message. Never deletes.
+
+    Phase 12: when adaptive guidance was applied this turn, it is frozen
+    into preferences_snapshot alongside the explanation style (transparency:
+    the session record shows exactly which guidance was used that day).
+    """
     existing = sessions_collection.find_one({"user_id": user_id, "session_id": session_id})
     now = now_utc()
     topics = [topic] if topic else []
     snapshot = {"explanation_style": style_used}
+    if adaptive_guidance:
+        snapshot["adaptive_guidance"] = list(adaptive_guidance)[:5]
     if existing is None:
         document = {
             "user_id": user_id,

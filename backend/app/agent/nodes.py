@@ -205,7 +205,8 @@ from app.services.learning_plan_service import get_latest_plan  # noqa: E402
 
 
 def make_retrieve_assistant_context_node(
-    profile_provider, plans_provider, messages_provider, preferences_provider=None, memory_provider=None
+    profile_provider, plans_provider, messages_provider, preferences_provider=None, memory_provider=None,
+    assessments_provider=None, feedback_provider=None,
 ):
     """Node 1: load REAL profile + latest plan + this session's recent messages.
 
@@ -214,16 +215,20 @@ def make_retrieve_assistant_context_node(
     Phase 11: learning preferences + long-term memory are loaded too, but
     they are OPTIONAL enhancement context — any failure there yields None
     (continue normally), never an error and never invented preferences.
+    Phase 12: recent attempts + feedback are also loaded (optionally) and
+    turned into adaptive guidance by the deterministic adaptive service;
+    unavailable data simply means no adaptive block in the prompt.
     """
 
     def retrieve_context(state: AssistantState) -> dict:
         session_id = state.get("session_id") or new_session_id()
+        empty_adaptive = {"adaptive_context": "", "adaptive_recommendations": None}
         try:
             profile = profile_provider().find_one({"user_id": state["user_id"]})
             plan = get_latest_plan(plans_provider(), state["user_id"])
             recent = load_recent_messages(messages_provider(), state["user_id"], session_id)
         except (DatabaseConnectionError, PyMongoError):
-            return {"session_id": session_id, "profile": None, "learning_plan": None, "recent_messages": [], "learning_preferences": None, "memory": None, "error": "database_unavailable"}
+            return {"session_id": session_id, "profile": None, "learning_plan": None, "recent_messages": [], "learning_preferences": None, "memory": None, **empty_adaptive, "error": "database_unavailable"}
 
         learning_preferences = None
         memory = None
@@ -236,6 +241,28 @@ def make_retrieve_assistant_context_node(
             learning_preferences = None
             memory = None
 
+        # Phase 12 adaptive branch is independent: its failure must not
+        # discard profile/plan/memory context loaded above.
+        adaptive_context = ""
+        adaptive_recommendations = None
+        try:
+            assessments = (
+                load_recent_assessments(assessments_provider(), state["user_id"])
+                if assessments_provider is not None else []
+            )
+            feedback_documents = (
+                load_feedback_documents(feedback_provider(), state["user_id"])
+                if feedback_provider is not None else []
+            )
+            if assessments or feedback_documents or learning_preferences or memory:
+                adaptive_recommendations = compute_recommendations(
+                    learning_preferences, memory, assessments, feedback_documents
+                )
+                adaptive_context = build_assistant_context(adaptive_recommendations)
+        except (DatabaseConnectionError, PyMongoError):
+            adaptive_context = ""
+            adaptive_recommendations = None
+
         return {
             "session_id": session_id,
             "profile": profile,
@@ -243,6 +270,8 @@ def make_retrieve_assistant_context_node(
             "recent_messages": recent,
             "learning_preferences": learning_preferences,
             "memory": memory,
+            "adaptive_context": adaptive_context,
+            "adaptive_recommendations": adaptive_recommendations,
             "error": "",
         }
 
@@ -291,6 +320,7 @@ def prepare_assistant_prompt(state: AssistantState) -> dict:
         recent_messages=state.get("recent_messages", []),
         learning_preferences=state.get("learning_preferences"),
         memory=state.get("memory"),
+        adaptive_context=state.get("adaptive_context", ""),
         message=state.get("user_message", ""),
         intent=state.get("detected_intent", ""),
         topic=state.get("detected_topic", ""),
@@ -334,6 +364,9 @@ def make_persist_assistant_messages_node(messages_provider, sessions_provider):
                 state["session_id"],
                 state.get("detected_topic", ""),
                 state.get("explanation_style_used", "simple"),
+                # Phase 12 transparency: freeze the guidance actually used
+                # this turn into the session snapshot (existing field).
+                adaptive_guidance=(state.get("adaptive_recommendations") or {}).get("teaching_recommendations") or None,
             )
             save_message(messages, state["user_id"], state["session_id"], "user", state.get("user_message", ""))
             save_message(messages, state["user_id"], state["session_id"], "assistant", state.get("response", ""))
@@ -436,22 +469,77 @@ from app.services.practice_service import (  # noqa: E402
     save_assessment,
     save_questions,
 )
+from app.services.adaptive_service import (  # noqa: E402
+    build_assistant_context,
+    build_recommendations_for_user,
+    compute_recommendations,
+    load_recent_assessments,
+)
+from app.services.memory_service import load_feedback_documents  # noqa: E402
 
 
-def make_load_practice_context_node(profile_provider, plans_provider):
+def make_load_practice_context_node(
+    profile_provider,
+    plans_provider,
+    assessments_provider=None,
+    preferences_provider=None,
+    memory_provider=None,
+    feedback_provider=None,
+):
     """Generation node 1: load REAL profile + latest plan when they exist.
 
     Both are optional context here (the topic/difficulty come from the
     request), so missing profile/plan is NOT an error — nothing invented.
+
+    Phase 12: when the student chose difficulty="adaptive", the recent
+    attempts/preferences/memory/feedback are loaded and the adaptive
+    service resolves the difficulty (with its reason). Insufficient
+    history falls back to Medium with an honest explanation — PrepMate
+    never pretends to know ability it has not seen. Manual difficulty
+    choices are always honoured as-is.
     """
 
     def load_context(state: PracticeState) -> dict:
+        requested = state.get("difficulty", "medium")
         try:
             profile = profile_provider().find_one({"user_id": state["user_id"]})
             plan = get_latest_plan(plans_provider(), state["user_id"])
         except (DatabaseConnectionError, PyMongoError):
-            return {"profile": None, "learning_plan": None, "error": "database_unavailable"}
-        return {"profile": profile, "learning_plan": plan, "error": ""}
+            return {
+                "profile": None, "learning_plan": None, "error": "database_unavailable",
+                "resolved_difficulty": "medium" if requested == "adaptive" else requested,
+                "difficulty_selection": "adaptive" if requested == "adaptive" else "manual",
+                "difficulty_reason": "", "adaptive_recommendations": None,
+            }
+        if requested != "adaptive":
+            return {
+                "profile": profile, "learning_plan": plan, "error": "",
+                "resolved_difficulty": requested, "difficulty_selection": "manual",
+                "difficulty_reason": "", "adaptive_recommendations": None,
+            }
+        try:
+            recommendations = build_recommendations_for_user(
+                preferences_provider() if preferences_provider else None,
+                memory_provider() if memory_provider else None,
+                assessments_provider() if assessments_provider else None,
+                feedback_provider() if feedback_provider else None,
+                state["user_id"],
+            )
+        except (DatabaseConnectionError, PyMongoError):
+            return {
+                "profile": profile, "learning_plan": plan, "error": "database_unavailable",
+                "resolved_difficulty": "medium", "difficulty_selection": "adaptive",
+                "difficulty_reason": "", "adaptive_recommendations": None,
+            }
+        if recommendations.get("sufficient_data") and recommendations.get("recommended_difficulty"):
+            resolved, reason = recommendations["recommended_difficulty"], recommendations["difficulty_reason"]
+        else:
+            resolved, reason = "medium", recommendations.get("difficulty_reason", "")
+        return {
+            "profile": profile, "learning_plan": plan, "error": "",
+            "resolved_difficulty": resolved, "difficulty_selection": "adaptive",
+            "difficulty_reason": reason, "adaptive_recommendations": recommendations,
+        }
 
     return load_context
 
@@ -464,11 +552,16 @@ def make_generate_and_save_practice_node(gemini_service, questions_provider):
     """Generation node 2: Gemini -> validated questions -> practice_questions."""
 
     def generate_and_save_questions(state: PracticeState) -> dict:
+        # Phase 12: generate at the RESOLVED difficulty (manual choice or
+        # adaptive recommendation); never at the literal string "adaptive".
+        resolved = state.get("resolved_difficulty") or (
+            "medium" if state.get("difficulty") == "adaptive" else state.get("difficulty", "medium")
+        )
         prompt = build_generation_prompt(
             profile=state.get("profile"),
             learning_plan=state.get("learning_plan"),
             topic=state.get("topic", ""),
-            difficulty=state.get("difficulty", "medium"),
+            difficulty=resolved,
             question_type=state.get("question_type", "mcq"),
             count=state.get("count", 3),
         )
@@ -486,7 +579,7 @@ def make_generate_and_save_practice_node(gemini_service, questions_provider):
                 questions_provider(),
                 state["user_id"],
                 state.get("topic", ""),
-                state.get("difficulty", "medium"),
+                resolved,
                 state.get("question_type", "mcq"),
                 generated,
             )

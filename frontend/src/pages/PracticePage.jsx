@@ -8,6 +8,7 @@ import {
 } from "../services/api.js";
 import FeedbackForm from "../components/FeedbackForm.jsx";
 import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
+import AdaptiveLearning from "../components/AdaptiveLearning.jsx";
 
 // Practice & assessment (Phase 10): real backend integration.
 // Questions are generated + saved by the backend (answers stay hidden
@@ -64,6 +65,8 @@ export default function PracticePage() {
   const [historyError, setHistoryError] = useState("");
   // Phase 11: reload trigger for the memory/feedback display after submitting
   const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
+  // Phase 12: why the generated set used its difficulty (manual vs adaptive)
+  const [adaptiveNotice, setAdaptiveNotice] = useState(null);
 
   async function loadHistory() {
     setHistoryLoading(true);
@@ -105,6 +108,11 @@ export default function PracticePage() {
       setSelectedOption(null);
       setShortAnswer("");
       setLastResult(null);
+      setAdaptiveNotice(
+        data.difficulty
+          ? { difficulty: data.difficulty, selection: data.difficulty_selection, reason: data.difficulty_reason }
+          : null
+      );
       setPhase("playing");
     } catch (err) {
       setError(
@@ -151,6 +159,8 @@ export default function PracticePage() {
     if (index + 1 >= questions.length) {
       setPhase("done");
       loadHistory();
+      // Phase 12: new attempts may change adaptive recommendations.
+      setMemoryRefreshKey((k) => k + 1);
     } else {
       setIndex(index + 1);
     }
@@ -164,6 +174,7 @@ export default function PracticePage() {
     setSelectedOption(null);
     setShortAnswer("");
     setLastResult(null);
+    setAdaptiveNotice(null);
     setError("");
   }
 
@@ -224,7 +235,14 @@ export default function PracticePage() {
                   <option value="easy">Easy</option>
                   <option value="medium">Medium</option>
                   <option value="hard">Hard</option>
+                  <option value="adaptive">Adaptive (recommended for me)</option>
                 </select>
+                {difficulty === "adaptive" && (
+                  <span style={{ fontSize: "0.8rem", color: "var(--muted)", fontWeight: 400 }}>
+                    PrepMate picks the level from your recent practice scores and explains why.
+                    With too little history it uses Medium and says so.
+                  </span>
+                )}
               </label>
               <label className="field">
                 Question type
@@ -265,6 +283,17 @@ export default function PracticePage() {
       {/* -------------------------------------------------------- playing phase */}
       {phase === "playing" && current && (
         <section className="card" aria-label="Practice question">
+          {adaptiveNotice && (
+            <div className="notice" role="status" style={{ marginBottom: 14 }}>
+              <p>
+                <strong>
+                  {adaptiveNotice.selection === "adaptive" ? "Adaptive difficulty" : "Difficulty"}:{" "}
+                  {DIFFICULTY_LABELS[adaptiveNotice.difficulty] || adaptiveNotice.difficulty}
+                </strong>
+                {adaptiveNotice.reason ? ` — ${adaptiveNotice.reason}` : ""}
+              </p>
+            </div>
+          )}
           <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <strong>
               Question {index + 1} of {questions.length}
@@ -455,6 +484,11 @@ export default function PracticePage() {
       <div style={{ height: 16 }} />
 
       <MemoryAndFeedback refreshKey={memoryRefreshKey} />
+
+      <div style={{ height: 16 }} />
+
+      {/* Phase 12: recommendations from real attempts + feedback */}
+      <AdaptiveLearning refreshKey={memoryRefreshKey} />
     </main>
   );
 }

@@ -14,6 +14,9 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
+# Phase 12: students may also ask PrepMate to pick adaptively from their
+# real attempt history; manual levels always override the recommendation.
+RequestDifficulty = Literal["easy", "medium", "hard", "adaptive"]
 QuestionType = Literal["mcq", "short_answer"]
 
 MAX_QUESTIONS_PER_SET = 5
@@ -34,7 +37,7 @@ class GeneratePracticeRequest(BaseModel):
 
     user_id: str = Field(min_length=1, max_length=100)
     topic: str = Field(min_length=1, max_length=100)
-    difficulty: Difficulty = "medium"
+    difficulty: RequestDifficulty = "medium"
     question_type: QuestionType = "mcq"
     count: int = Field(default=3, ge=1, le=MAX_QUESTIONS_PER_SET)
 
@@ -78,9 +81,12 @@ class StudentQuestion(BaseModel):
 class GeneratePracticeResponse(BaseModel):
     user_id: str
     topic: str
-    difficulty: str
+    difficulty: str  # resolved level actually used for generation
     question_type: str
     questions: list[StudentQuestion]
+    # Phase 12 transparency: how the difficulty was chosen and why.
+    difficulty_selection: str = "manual"  # "manual" | "adaptive"
+    difficulty_reason: str = ""
 
 
 class PracticeEvaluationResponse(BaseModel):

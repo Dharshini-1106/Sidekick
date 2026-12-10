@@ -27,7 +27,7 @@ RECOMPUTE_LIMIT = 500
 EVIDENCE_IDS_KEPT = 5
 
 # --- keyword signals (matched against the lowercased comment) ----------------
-SIMPLE_KEYWORDS = ("simple", "simpler", "simplify", "too complicated", "too complex", "easy words", "plain english")
+SIMPLE_KEYWORDS = ("simple", "simply", "simpler", "simplify", "too complicated", "too complex", "easy words", "plain english")
 DETAILED_KEYWORDS = ("detailed", "in detail", "in depth", "more detail", "too short", "explain more")
 SHORTER_KEYWORDS = ("shorter", "too long", "too lengthy", "brief", "concise", "short explanation")
 STEP_KEYWORDS = ("step by step", "step-by-step", "one step at a time", "slowly, step")
@@ -115,6 +115,17 @@ def _topic_difficulty_signal(document: dict) -> bool:
     rating = document.get("rating") or 0
     comment = (document.get("comment") or "").lower()
     return rating <= 2 or _contains(comment, DIFFICULT_TOPIC_KEYWORDS)
+
+
+# Public wrappers for other services (Phase 12 adaptive recommendations
+# reuse the exact same replay/signal rules — single source of truth).
+def topic_difficulty_signal(document: dict) -> bool:
+    return _topic_difficulty_signal(document)
+
+
+def load_feedback_documents(feedback_collection, user_id: str) -> list[dict]:
+    """Newest RECOMPUTE_LIMIT feedback docs, oldest-first (for replay)."""
+    return _load_all_feedback(feedback_collection, user_id)
 
 
 def compute_preferences(feedback_documents: list[dict]) -> dict:
