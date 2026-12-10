@@ -1,6 +1,6 @@
-// Phase 2: there is no backend yet (FastAPI arrives in Phase 3).
-// This file only defines where the API base URL will come from.
-// No API calls are made in Phase 2, and no fake responses are returned here.
+// Phase 3: the FastAPI backend foundation is running separately
+// (GET / and GET /api/health). Pages do not call it yet — student/AI
+// endpoints arrive in later phases. No fake responses are returned here.
 
 export const apiBaseUrl =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
