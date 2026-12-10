@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routes.ai import router as ai_router
 from app.api.routes.health import router as health_router
 from app.api.routes.profile import router as profile_router
 from app.core.config import (
@@ -85,6 +86,8 @@ app.add_middleware(
 app.include_router(health_router)
 # Phase 5: student onboarding/profile routes under /api/profile.
 app.include_router(profile_router)
+# Phase 6: Gemini connectivity test under /api/ai (backend only).
+app.include_router(ai_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

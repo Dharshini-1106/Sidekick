@@ -64,6 +64,46 @@ Partial update: send only the fields to change, e.g. `{"cgpa": 8.75}`.
 | 422 | Validation failed (field details from Pydantic) |
 | 503 | Database unavailable (generic message only) |
 
+## Phase 6 – Gemini connectivity test (backend only)
+
+`POST /api/ai/generate` proves the backend can reach Google Gemini.
+It is **not** the learning assistant (LangGraph arrives in Phase 7)
+and the frontend does not call it yet.
+
+Request:
+
+```json
+{"prompt": "Say OK"}
+```
+
+Success (200):
+
+```json
+{"success": true, "response": "OK", "model": "gemini-2.5-flash"}
+```
+
+Errors (generic messages only — no key or provider details leaked):
+
+| Status | Meaning |
+|---|---|
+| 422 | Prompt missing/blank/over 4000 characters |
+| 503 | `GEMINI_API_KEY` not configured on the backend |
+| 502 | Gemini request failed (timeout, quota, provider error) |
+
+Configuration (never commit a real key):
+
+1. Get a key at <https://aistudio.google.com/apikey>.
+2. Add it **only** to the git-ignored `backend/.env`:
+   `GEMINI_API_KEY=<your key>` and optionally `GEMINI_MODEL=gemini-2.5-flash`.
+3. Restart the backend. With no key set, the endpoint returns 503 above.
+4. Optional live test:
+   `$env:RUN_GEMINI_TESTS="1"; python -m pytest tests/test_gemini_live.py -v`
+   (normal test runs use a mocked Gemini client and need no key).
+
+Implementation: `backend/app/services/gemini_service.py` (the only place
+that uses the `google-genai` SDK; client created lazily, 30s timeout),
+`backend/app/api/routes/ai.py`, schemas in `backend/app/schemas/ai.py`.
+
 ## Onboarding flow (run both servers)
 
 ```powershell

@@ -131,6 +131,10 @@ git --version
 - Copy `.env.example` -> `.env` locally in **root** (and/or `backend/.env`
   when Phase 3 defines loading). `.env` is git-ignored.
 - `GEMINI_API_KEY` and `MONGODB_URI` are backend-only secrets.
+  Phase 6: only `backend/app/services/gemini_service.py` uses the key
+  (official `google-genai` SDK, lazy client, 30s timeout); the route
+  `POST /api/ai/generate` returns generic 503/502 errors without keys
+  or provider details. Real key lives only in git-ignored `backend/.env`.
 - Frontend only gets `VITE_API_BASE_URL` (a public URL, no secret).
 - Every Mongo query filters by `user_id` / `session_id` – no cross-student data.
 - Pydantic schemas validate all backend input (Phase 3+).
