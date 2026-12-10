@@ -77,6 +77,10 @@ class AssistantState(TypedDict):
     profile: dict | None
     learning_plan: dict | None
     recent_messages: list[dict]  # [{"role": ..., "content": ...}, ...] oldest-first
+    # Phase 11: feedback-derived context (read-only; None when unavailable —
+    # the assistant then continues normally and invents nothing)
+    learning_preferences: dict | None
+    memory: dict | None
     detected_intent: str
     detected_topic: str
     needs_clarification: bool

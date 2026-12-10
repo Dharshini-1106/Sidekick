@@ -121,9 +121,27 @@ Endpoints: `POST /api/practice/generate`, `POST /api/practice/submit`,
 `backend/tests/test_practice.py` (fake collections covering
 questions/assessments, stub Gemini).
 
+## Phase 11 feedback + memory (implemented, deterministic — no graph)
+
+Endpoints (`POST /api/feedback`, `GET /api/feedback/{user_id}`,
+`GET /api/memory/{user_id}`, `POST /api/memory/{user_id}/refresh`) call
+`app/services/memory_service.py` directly: deterministic keyword/structured
+signals → confirmed preferences (≥2 supporting signals, support > oppose)
+→ one-doc-per-user upserts in `learning_preferences` + `long_term_memory`.
+No Gemini and no new graph nodes are involved in extraction.
+
+Assistant integration (context only, **not** adaptive behaviour): the
+existing assistant `retrieve_context` node now also loads
+`learning_preferences` + `long_term_memory` in a failure-swallowing
+optional branch (missing/DB-error → `None`, chat continues normally).
+`prepare_prompt` passes them to `build_assistant_prompt`, which adds a
+"Student feedback memory" block (confirmed labels, difficult topics,
+summary) only when data exists. Phase 12 will decide how memory changes
+teaching behaviour; Phase 11 only makes the memory available.
+
 ## Not implemented yet (future phases, by design)
 
-- Feedback collection, persistent memory, adaptive behaviour (Phases 11–12)
+- Adaptive learning behaviour from memory (Phase 12)
 - Session 1 vs Session 5 comparison demo (Phase 13)
 - Authentication
 

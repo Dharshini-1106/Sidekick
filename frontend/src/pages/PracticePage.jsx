@@ -6,6 +6,8 @@ import {
   getPracticeHistory,
   submitPracticeAnswer,
 } from "../services/api.js";
+import FeedbackForm from "../components/FeedbackForm.jsx";
+import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
 
 // Practice & assessment (Phase 10): real backend integration.
 // Questions are generated + saved by the backend (answers stay hidden
@@ -60,6 +62,8 @@ export default function PracticePage() {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
+  // Phase 11: reload trigger for the memory/feedback display after submitting
+  const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
 
   async function loadHistory() {
     setHistoryLoading(true);
@@ -433,6 +437,24 @@ export default function PracticePage() {
           ))
         )}
       </section>
+
+      <div style={{ height: 16 }} />
+
+      {/* Phase 11: rate practice difficulty/evaluation; builds memory */}
+      <FeedbackForm
+        title="Rate your practice experience"
+        categories={[
+          { value: "practice_difficulty", label: "Practice difficulty" },
+          { value: "practice_evaluation", label: "Practice evaluation" },
+          { value: "overall_experience", label: "Overall experience" },
+        ]}
+        initialTopic={topic}
+        onSubmitted={() => setMemoryRefreshKey((k) => k + 1)}
+      />
+
+      <div style={{ height: 16 }} />
+
+      <MemoryAndFeedback refreshKey={memoryRefreshKey} />
     </main>
   );
 }

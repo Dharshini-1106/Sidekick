@@ -204,11 +204,16 @@ from app.services.assistant_service import (  # noqa: E402
 from app.services.learning_plan_service import get_latest_plan  # noqa: E402
 
 
-def make_retrieve_assistant_context_node(profile_provider, plans_provider, messages_provider):
+def make_retrieve_assistant_context_node(
+    profile_provider, plans_provider, messages_provider, preferences_provider=None, memory_provider=None
+):
     """Node 1: load REAL profile + latest plan + this session's recent messages.
 
     Missing profile/plan is NOT an error — the assistant continues with
     whatever is available and invents nothing. DB failures are errors.
+    Phase 11: learning preferences + long-term memory are loaded too, but
+    they are OPTIONAL enhancement context — any failure there yields None
+    (continue normally), never an error and never invented preferences.
     """
 
     def retrieve_context(state: AssistantState) -> dict:
@@ -218,12 +223,26 @@ def make_retrieve_assistant_context_node(profile_provider, plans_provider, messa
             plan = get_latest_plan(plans_provider(), state["user_id"])
             recent = load_recent_messages(messages_provider(), state["user_id"], session_id)
         except (DatabaseConnectionError, PyMongoError):
-            return {"session_id": session_id, "profile": None, "learning_plan": None, "recent_messages": [], "error": "database_unavailable"}
+            return {"session_id": session_id, "profile": None, "learning_plan": None, "recent_messages": [], "learning_preferences": None, "memory": None, "error": "database_unavailable"}
+
+        learning_preferences = None
+        memory = None
+        try:
+            if preferences_provider is not None:
+                learning_preferences = preferences_provider().find_one({"user_id": state["user_id"]})
+            if memory_provider is not None:
+                memory = memory_provider().find_one({"user_id": state["user_id"]})
+        except (DatabaseConnectionError, PyMongoError):
+            learning_preferences = None
+            memory = None
+
         return {
             "session_id": session_id,
             "profile": profile,
             "learning_plan": plan,
             "recent_messages": recent,
+            "learning_preferences": learning_preferences,
+            "memory": memory,
             "error": "",
         }
 
@@ -270,6 +289,8 @@ def prepare_assistant_prompt(state: AssistantState) -> dict:
         profile=state.get("profile"),
         learning_plan=state.get("learning_plan"),
         recent_messages=state.get("recent_messages", []),
+        learning_preferences=state.get("learning_preferences"),
+        memory=state.get("memory"),
         message=state.get("user_message", ""),
         intent=state.get("detected_intent", ""),
         topic=state.get("detected_topic", ""),

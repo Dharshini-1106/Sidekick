@@ -109,6 +109,42 @@ def _plan_summary(learning_plan: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _memory_block(learning_preferences: dict | None, memory: dict | None) -> str:
+    """Phase 11 feedback-derived context for the prompt ("" when absent).
+
+    Read-only context: confirmed preferences and repeatedly-reported
+    difficult topics from the student's own saved feedback. Nothing is
+    claimed when memory/preferences do not exist.
+    """
+    from app.services.memory_service import preference_labels
+
+    parts: list[str] = []
+    labels: list[str] = []
+    if memory and memory.get("confirmed_preferences"):
+        labels = list(memory["confirmed_preferences"])
+    elif learning_preferences:
+        labels = preference_labels(learning_preferences)
+    if labels:
+        parts.append(f"Confirmed learning preferences (from this student's feedback): {', '.join(labels)}")
+    difficult = []
+    if memory and memory.get("difficult_topics"):
+        difficult = list(memory["difficult_topics"])
+    elif learning_preferences:
+        difficult = list(learning_preferences.get("difficult_topics_from_feedback") or [])
+    if difficult:
+        parts.append(f"Topics this student repeatedly reported as difficult in feedback: {', '.join(difficult)}")
+    summary = (memory or {}).get("summary") or ""
+    if summary:
+        parts.append(f"Long-term memory summary: {summary}")
+    if not parts:
+        return ""
+    lines = "\n".join(f"- {part}" for part in parts)
+    return (
+        "Student feedback memory (context only, derived from saved feedback; "
+        f"do not treat unconfirmed preferences as known):\n{lines}\n\n"
+    )
+
+
 def build_assistant_prompt(
     profile: dict | None,
     learning_plan: dict | None,
@@ -117,6 +153,8 @@ def build_assistant_prompt(
     intent: str,
     topic: str,
     relevant_plan_topic_name: str,
+    learning_preferences: dict | None = None,
+    memory: dict | None = None,
 ) -> str:
     """Build the tutor prompt from real stored data + this session's history."""
     if profile:
@@ -160,6 +198,7 @@ def build_assistant_prompt(
         "- If the request is genuinely unclear, ask one short follow-up question instead of guessing.\n\n"
         f"Saved student profile:\n{profile_block}\n\n"
         f"Saved learning plan:\n{_plan_summary(learning_plan)}\n\n"
+        f"{_memory_block(learning_preferences, memory)}"
         f"Detected intent: {intent}\n"
         f"Detected topic: {topic or 'not detected'}\n"
         f"Matching learning-plan topic: {relevant_plan_topic_name or 'none'}\n"

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, RotateCcw, Send, User } from "lucide-react";
 import { DEV_USER_ID } from "../context/StudentContext.jsx";
 import { sendAssistantMessage } from "../services/api.js";
+import FeedbackForm from "../components/FeedbackForm.jsx";
+import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
 
 // Learning assistant (Phase 9): real chat with the backend.
 // The backend loads this student's saved profile + latest learning plan,
@@ -47,6 +49,9 @@ export default function AssistantPage() {
   const [sessionId, setSessionId] = useState(() => newSessionId());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // Phase 11: last detected topic (prefills feedback) + memory reload trigger
+  const [lastTopic, setLastTopic] = useState("");
+  const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -64,6 +69,7 @@ export default function AssistantPage() {
       const reply = await sendAssistantMessage(DEV_USER_ID, text, sessionId);
       // The backend resolves/generates the session id; keep using it.
       if (reply.session_id) setSessionId(reply.session_id);
+      if (reply.detected_topic) setLastTopic(reply.detected_topic);
       setMessages((prev) => [
         ...prev,
         {
@@ -227,6 +233,21 @@ export default function AssistantPage() {
           session without deleting saved history.
         </p>
       </section>
+
+      <div style={{ height: 16 }} />
+
+      {/* Phase 11: rate explanations; feedback builds confirmed preferences */}
+      <FeedbackForm
+        title="Rate this explanation"
+        categories={[{ value: "explanation", label: "Explanation" }]}
+        fixedCategory="explanation"
+        initialTopic={lastTopic}
+        onSubmitted={() => setMemoryRefreshKey((k) => k + 1)}
+      />
+
+      <div style={{ height: 16 }} />
+
+      <MemoryAndFeedback refreshKey={memoryRefreshKey} />
     </main>
   );
 }

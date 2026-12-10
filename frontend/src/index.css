@@ -300,6 +300,18 @@ button { font: inherit; cursor: pointer; }
 .history-item { border-top: 1px solid var(--border); padding: 12px 0; }
 .history-item:first-of-type { border-top: none; }
 
+/* Phase 11 feedback + memory UI */
+.rating-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rating-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--border); background: #fff; border-radius: 999px;
+  padding: 7px 14px; font-weight: 600; font-size: 0.88rem; color: var(--muted); cursor: pointer;
+}
+.rating-btn:hover { border-color: var(--blue-500); background: var(--blue-50); }
+.rating-btn.selected { border-color: var(--blue-600); background: var(--blue-50); color: var(--blue-700); }
+.rating-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+.feedback-stars { color: #d97706; font-size: 0.85rem; letter-spacing: 1px; }
+
 .option-btn {
   display: flex; align-items: center; gap: 10px; width: 100%;
   text-align: left; background: #fff; border: 1px solid var(--border);

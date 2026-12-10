@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes.agent import router as agent_router
 from app.api.routes.assistant import router as assistant_router
 from app.api.routes.ai import router as ai_router
+from app.api.routes.feedback import router as feedback_router
 from app.api.routes.health import router as health_router
 from app.api.routes.learning_plan import router as learning_plan_router
 from app.api.routes.practice import router as practice_router
@@ -100,6 +101,8 @@ app.include_router(learning_plan_router)
 app.include_router(assistant_router)
 # Phase 10: practice questions + evaluation under /api/practice.
 app.include_router(practice_router)
+# Phase 11: feedback collection + persistent memory.
+app.include_router(feedback_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

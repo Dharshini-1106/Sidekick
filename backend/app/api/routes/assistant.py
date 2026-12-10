@@ -63,6 +63,8 @@ def chat_with_assistant(payload: AssistantChatRequest, graph=Depends(get_assista
         "profile": None,
         "learning_plan": None,
         "recent_messages": [],
+        "learning_preferences": None,
+        "memory": None,
         "detected_intent": "",
         "detected_topic": "",
         "needs_clarification": False,

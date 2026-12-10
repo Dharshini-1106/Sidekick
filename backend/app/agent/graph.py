@@ -145,6 +145,18 @@ def _default_sessions_collection():
     return mongo_manager.get_database()["learning_sessions"]
 
 
+def _default_preferences_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["learning_preferences"]
+
+
+def _default_memory_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["long_term_memory"]
+
+
 def _route_after_retrieve_context(state: AssistantState) -> str:
     return "end_with_error" if state.get("error") else "understand_question"
 
@@ -155,6 +167,8 @@ def build_assistant_graph(
     plans_collection_provider=None,
     messages_collection_provider=None,
     sessions_collection_provider=None,
+    preferences_collection_provider=None,
+    memory_collection_provider=None,
 ):
     """Compile the Phase 9 assistant subgraph around injected dependencies.
 
@@ -170,11 +184,18 @@ def build_assistant_graph(
     plans_provider = plans_collection_provider or _default_plans_collection
     messages_provider = messages_collection_provider or _default_messages_collection
     sessions_provider = sessions_collection_provider or _default_sessions_collection
+    # Phase 11: preferences/memory are optional context (loaded in a
+    # failure-swallowing branch of the retrieve node), so real-collection
+    # defaults are safe even where no memory exists yet.
+    preferences_provider = preferences_collection_provider or _default_preferences_collection
+    memory_provider = memory_collection_provider or _default_memory_collection
 
     builder = StateGraph(AssistantState)
     builder.add_node(
         "retrieve_context",
-        make_retrieve_assistant_context_node(profile_provider, plans_provider, messages_provider),
+        make_retrieve_assistant_context_node(
+            profile_provider, plans_provider, messages_provider, preferences_provider, memory_provider
+        ),
     )
     builder.add_node("understand_question", understand_assistant_question)
     builder.add_node("ask_follow_up", ask_follow_up_assistant)

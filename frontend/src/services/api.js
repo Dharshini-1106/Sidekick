@@ -117,3 +117,27 @@ export function submitPracticeAnswer(userId, questionId, answer) {
 export function getPracticeHistory(userId) {
   return requestJson(`/practice/${encodeURIComponent(userId)}/history`);
 }
+
+// Phase 11 feedback + persistent memory APIs (real calls; preferences and
+// memory are recomputed deterministically on the backend from the
+// student's own saved feedback — never fabricated).
+export function submitFeedback(userId, payload) {
+  return requestJson("/feedback", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, ...payload }),
+  });
+}
+
+export function getFeedback(userId, limit = 20) {
+  return requestJson(`/feedback/${encodeURIComponent(userId)}?limit=${limit}`);
+}
+
+export function getMemory(userId) {
+  return requestJson(`/memory/${encodeURIComponent(userId)}`);
+}
+
+export function refreshMemory(userId) {
+  return requestJson(`/memory/${encodeURIComponent(userId)}/refresh`, {
+    method: "POST",
+  });
+}

@@ -195,6 +195,30 @@ Runs as two small LangGraph subgraphs (`app/agent/graph.py`:
 around `app/services/practice_service.py`; earlier graphs unchanged.
 Feedback collection, persistent memory and adaptation are Phases 11–12.
 
+## Phase 11 – Feedback collection + persistent learning memory
+
+Students rate explanations/practice (1–5, optional comment/topic/session,
+optional practice-difficulty note and more-practice flag). Everything is
+**deterministic — no Gemini call**: keyword/structured signals are extracted
+from the stored feedback, and a preference (simple/shorter/step-by-step/
+more-examples/more-practice) becomes *confirmed* only with ≥2 supporting
+signals and more support than opposition, so one ambiguous comment or one
+low rating never creates a preference. Contradictory later feedback can
+un-confirm it. Confirmed preferences, repeatedly-reported difficult topics
+(≥2 signals), counts and source feedback IDs are upserted into
+`learning_preferences` (one doc per user); a template summary +
+observations are upserted into `long_term_memory` (one doc per user —
+refreshing never duplicates). The assistant loads both as read-only prompt
+context when present and continues normally when absent. Automatic
+adaptation from memory is Phase 12 — not implemented here.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/feedback` | Body `{"user_id":"...","category":"explanation|practice_difficulty|practice_evaluation|overall_experience","rating":1-5,"comment":"optional","topic":"optional","session_id":"optional","difficulty_note":"too_easy|just_right|too_hard|null","wants_more_practice":true|null}` → 201 `{feedback_id, user_id, session_id, category, rating, comment, topic, difficulty_note, wants_more_practice, created_at}` (no `_id`). Also recomputes preferences+memory. Errors: 422 validation (rating outside 1–5, missing fields), 503 DB down. |
+| `GET /api/feedback/{user_id}?limit=20` | Recent feedback newest-first (limit 1–100): `{user_id, count, feedback:[…]}`. |
+| `GET /api/memory/{user_id}` | `{user_id, has_memory, summary, confirmed_preferences[], difficult_topics[], observations[], feedback_count, last_feedback_at, updated_at}`. No memory yet → 200 with `has_memory:false` and empty fields. |
+| `POST /api/memory/{user_id}/refresh` | Rebuilds preferences+memory by replaying stored feedback; returns the memory object (same shape as GET). Idempotent — still one doc per user. |
+
 ## Onboarding flow (run both servers)
 
 ```powershell

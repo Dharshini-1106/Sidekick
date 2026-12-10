@@ -75,10 +75,15 @@ Learning-preference fields live inside this profile document in Phase 5;
 later phases may also mirror them into `learning_preferences`.
 
 ### 3. learning_preferences
-How the student learns best – the heart of adaptation.
-`{_id, user_id, explanation_style: "simple-examples"|"detailed"|"step-by-step",
-preferred_length: "short"|"medium"|"long", wants_more_practice: bool,
-language_simple: bool, updated_at}`
+Feedback-derived teaching preferences (implemented in Phase 11). One
+document per `user_id` (unique index), upserted by deterministic rules in
+`memory_service` — a boolean is true only with ≥2 supporting signals and
+more support than opposition:
+`{_id, user_id, prefers_simple_explanations, prefers_shorter_explanations,
+prefers_step_by_step, needs_more_practical_examples, wants_more_practice,
+difficult_topics_from_feedback[], evidence{dimension:{support, oppose,
+feedback_ids[]}}, practice_difficulty_observations{too_easy, just_right,
+too_hard}, feedback_count, created_at, updated_at}`
 
 ### 4. learning_plans
 Gemini-generated plan + user approval state (implemented in Phase 8).
@@ -136,16 +141,22 @@ evaluated_at}`
 > still saves exactly one document — never zero on success, never two.
 
 ### 9. feedback
-Explicit student feedback after teaching/practice.
-`{_id, user_id, session_id, rating, comment, likes_simple_examples: bool,
-difficulty_note, wants_more_practice: bool|null, created_at}`
+Explicit student feedback after teaching/practice (Phase 11).
+`{_id, user_id, feedback_id, session_id|null, category:
+"explanation"|"practice_difficulty"|"practice_evaluation"|"overall_experience",
+rating: 1-5, comment, likes_simple_examples (derived at save time from
+comment keywords), topic, difficulty_note: "too_easy"|"just_right"|"too_hard"|null,
+wants_more_practice: bool|null, created_at}`
 
 ### 10. long_term_memory
-Distilled memory copied from feedback/sessions – what LangGraph reads
-at the start of a new session.
-`{_id, user_id, difficult_topics[], completed_topics[],
-strengths[], weak_areas[], preferences{}, last_session_number,
-updated_at}`
+Distilled memory derived from feedback (Phase 11) – read by the assistant
+as prompt context. One document per `user_id` (unique index), rebuilt in
+place on every feedback submit/refresh; never copies full conversations.
+`{_id, user_id, summary, confirmed_preferences[], difficult_topics[],
+weak_areas[] (mirror of difficult_topics), preferences{...booleans},
+observations[], feedback_count, last_feedback_at, created_at, updated_at}`.
+`strengths`/`completed_topics` from the original plan are intentionally
+**not** populated yet — they need assessment evidence (Phase 12+).
 
 ## Relationships
 
