@@ -104,6 +104,28 @@ Implementation: `backend/app/services/gemini_service.py` (the only place
 that uses the `google-genai` SDK; client created lazily, 30s timeout),
 `backend/app/api/routes/ai.py`, schemas in `backend/app/schemas/ai.py`.
 
+## Phase 7 – LangGraph agent (first workflow)
+
+`POST /api/agent/chat` runs one LangGraph turn (understand → clarity
+check → follow-up question **or** Gemini response). Nothing is stored
+and no memory/profile is read yet — see `docs/AGENT_WORKFLOW.md`.
+
+Request: `{"user_id": "dev-user-001", "message": "Help me prepare for placement."}`
+
+Unclear request (200, Gemini not called):
+
+```json
+{"detected_intent":"general_placement","student_goal":"","needs_clarification":true,
+ "follow_up_question":"To help you well, could you tell me your placement goal or the topic you want to prepare? ...",
+ "response":"<same follow-up question>","next_action":"ask_follow_up"}
+```
+
+Clear request, e.g. `"I want to prepare for a Java Developer role. Explain Java loops..."`:
+200 with `needs_clarification:false`, Gemini-generated `response`,
+`next_action:"responded"` — requires `GEMINI_API_KEY` in `backend/.env`;
+without it: clean `503`. Blank/over-2000-char messages → `422`.
+Provider failure → clean `502`. No keys or internal details are exposed.
+
 ## Onboarding flow (run both servers)
 
 ```powershell

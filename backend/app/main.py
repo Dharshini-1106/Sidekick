@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routes.agent import router as agent_router
 from app.api.routes.ai import router as ai_router
 from app.api.routes.health import router as health_router
 from app.api.routes.profile import router as profile_router
@@ -88,6 +89,8 @@ app.include_router(health_router)
 app.include_router(profile_router)
 # Phase 6: Gemini connectivity test under /api/ai (backend only).
 app.include_router(ai_router)
+# Phase 7: first LangGraph agent turn under /api/agent/chat.
+app.include_router(agent_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

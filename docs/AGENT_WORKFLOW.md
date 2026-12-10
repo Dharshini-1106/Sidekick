@@ -1,69 +1,74 @@
-# PrepMate AI – LangGraph Agent Workflow (design in Phase 1, built Phase 7)
+# PrepMate AI – LangGraph Agent Workflow
 
-One graph, useful nodes only. No decorative extra agents.
+## What LangGraph does (beginner version)
 
-## State (shared bag passed between nodes)
+LangGraph lets us describe an AI workflow as a **graph**: boxes (nodes)
+connected by arrows. A shared dict called the **state** travels through
+the boxes; each box reads it and writes back small updates.
+**Conditional edges** are arrows that choose the next box based on the
+state — that is how the agent decides "ask a question" vs "answer".
 
-```python
-state = {
-  "user_id": str, "session_id": str,
-  "user_message": str, "goal_text": str | None,
-  "missing_info": list[str],
-  "memory": dict,              # loaded from MongoDB long_term_memory
-  "preferences": dict,         # explanation_style, wants_more_practice, ...
-  "plan": dict | None,
-  "teaching_content": str | None,
-  "practice_questions": list,
-  "evaluation": dict | None,
-  "intent": "learn"|"plan"|"practice"|"feedback"|"general",
-  "reply": str,
-}
-```
-
-## Nodes
-
-1. `understand_request` – classify intent, extract topic/goal with Gemini.
-2. `identify_missing_info` – is goal/topic/level missing?
-3. `ask_clarification` – ask one short follow-up (conditional branch).
-4. `retrieve_memory` – read `long_term_memory` + `learning_preferences`
-   for this `user_id` from MongoDB. This node is what makes it adaptive.
-5. `generate_learning_plan` – personalized plan (pending user approval).
-6. `provide_learning_content` – teach using retrieved preferences:
-   short + simple examples if stored so, else detailed.
-7. `generate_practice` – more questions if `wants_more_practice` is true.
-8. `evaluate_answer` – verified scoring of submitted answer.
-9. `process_feedback` – save feedback, extract preferences/difficult topics.
-10. `update_memory` – write distilled memory back to MongoDB.
-11. `recommend_next_activity` – suggest next topic/practice based on memory + scores.
-
-## Conditional Routing
+## Phase 7 workflow (implemented)
 
 ```text
 START
-  -> understand_request
-  -> identify_missing_info
-       | missing? --> ask_clarification --> END (wait for student)
-       | complete
-       v
-  retrieve_memory
-       |
-       +-- intent=plan ----> generate_learning_plan --> recommend_next_activity
-       +-- intent=learn ---> provide_learning_content -> generate_practice
-       |                                                       | (if practice wanted)
-       +-- intent=practice -> generate_practice
-       +-- intent=feedback -> process_feedback -> update_memory
-       v
-  evaluate_answer (when an answer is submitted)
-  -> update_memory -> recommend_next_activity -> END
+  -> understand_request     rule-based: intent + goal + missing info
+  -> check_clarity          missing info? -> ask_follow_up -> END
+        | no                       (response = follow-up question)
+        v
+   generate_response        Gemini via GeminiService -> END
 ```
 
-Teaching style is not hardcoded per session – it comes from
-`state["preferences"]`, which came from MongoDB. That is the
-Session 1 -> Session 5 behaviour change judges will see.
+Files:
 
-## Safety
+| File | Job |
+|---|---|
+| `backend/app/agent/state.py` | `AgentState` TypedDict + `initial_state()` defaults. Minimal fields only. |
+| `backend/app/agent/nodes.py` | Node functions + keyword/topic detection + `route_after_clarity` router. |
+| `backend/app/agent/graph.py` | `build_graph(gemini_service)` compiles the graph; production `agent_graph` built once at import (no external calls at import). |
 
-- Memory read/write always filtered by `user_id`.
-- Plan changes: graph proposes, UI asks user to approve, then saved as approved.
-- Evaluation score is computed by backend code, not trusted from LLM text alone;
-  LLM feedback text is shown as "AI feedback", score as "verified result".
+### Nodes
+
+1. **understand_request** — detects intent (`learn_concept`, `practice`,
+   `learning_plan`, `interview_prep`, `general_placement`), extracts a
+   goal phrase the student actually stated, detects a known topic, and
+   lists missing information. Rule-based (no AI), so it never invents
+   facts. Note: "prepare for placement" alone counts as **no goal**.
+2. **check_clarity** — if `missing_information` is non-empty, sets
+   `needs_clarification=True` + a follow-up question with an example;
+   otherwise allows generation.
+3. **ask_follow_up** (branch) — copies the follow-up question into
+   `response`, `next_action="ask_follow_up"`. Gemini is not called.
+4. **generate_response** (branch) — builds a placement-focused prompt
+   from state and calls the existing `GeminiService`. Missing key →
+   `error="gemini_not_configured"`; provider failure →
+   `error="gemini_failed"`; success → `response` text,
+   `next_action="responded"`.
+
+### API endpoint
+
+`POST /api/agent/chat` with `{"user_id": "...", "message": "..."}`
+(message 1–2000 chars after trimming) returns `detected_intent`,
+`student_goal`, `needs_clarification`, `follow_up_question`,
+`response`, `next_action`. Gemini errors map to clean generic
+503/502 responses. Nothing is stored; no memory is claimed.
+
+Tests: `backend/tests/test_agent.py` (stub Gemini via
+`build_graph(stub)` + dependency override for the endpoint).
+Live behaviour without a Gemini key: unclear → 200 follow-up;
+clear → 503 not configured. Add a real key to `backend/.env` to
+enable generated answers (see `docs/API.md` Phase 6 section).
+
+## Not implemented yet (future phases, by design)
+
+- Student profile retrieval inside the graph (Phase 5 API exists;
+  graph does not read it yet)
+- Personalized learning plans (Phase 8)
+- Practice generation + verified evaluation (Phase 10)
+- Feedback collection, persistent memory, adaptive behaviour (Phases 11–12)
+- Session history / Session 1 vs Session 5 comparison (Phase 13)
+- Frontend chat integration (Phase 9), authentication
+
+The graph is modular: future nodes can be inserted between
+`check_clarity` and `generate_response` and routed with the same
+conditional-edge pattern without rewriting existing nodes.

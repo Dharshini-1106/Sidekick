@@ -56,8 +56,8 @@ D:\Vilnder\                     <- Git repo root (rename folder to prepmate-ai i
     |   |-- db\                 mongo.py (PyMongo client, Phase 4)
     |   |-- services\           memory_service.py, plan_service.py,
     |   |                       practice_service.py, feedback_service.py
-    |   |-- agent\              graph.py (LangGraph), state.py, nodes.py,
-    |   |                       prompts.py (Phase 7)
+    |   |-- agent\              graph.py + state.py + nodes.py (Phase 7 implemented:
+    |   |                       understand -> clarity -> follow-up | Gemini response)
     |   `-- utils\              errors.py, time.py
     `-- tests\                  pytest backend tests (Phase 14)
 ```
