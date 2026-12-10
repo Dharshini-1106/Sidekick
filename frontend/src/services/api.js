@@ -90,3 +90,30 @@ export function sendAssistantMessage(userId, message, sessionId) {
     }),
   });
 }
+
+// Phase 10 practice APIs (real calls; questions are generated + saved by
+// the backend, answers are never revealed before submission, and every
+// submission is evaluated and saved as an assessment result).
+export function generatePractice(userId, topic, difficulty, questionType, count) {
+  return requestJson("/practice/generate", {
+    method: "POST",
+    body: JSON.stringify({
+      user_id: userId,
+      topic,
+      difficulty,
+      question_type: questionType,
+      count,
+    }),
+  });
+}
+
+export function submitPracticeAnswer(userId, questionId, answer) {
+  return requestJson("/practice/submit", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, question_id: questionId, answer }),
+  });
+}
+
+export function getPracticeHistory(userId) {
+  return requestJson(`/practice/${encodeURIComponent(userId)}/history`);
+}

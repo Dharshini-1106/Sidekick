@@ -114,14 +114,26 @@ Chat messages in a session (user + assistant).
 > `(user_id, session_id)` are loaded as context for the next turn.
 
 ### 7. practice_questions
-Generated questions linked to topic + session.
-`{_id, user_id, session_id, question_id, topic, difficulty,
-question, options?, correct_answer_ref}`
+Generated questions (Phase 10). Answers/explanations are stored ONLY in
+this backend collection and are never returned before submission.
+`{_id, user_id, session_id|null, question_id, topic, difficulty,
+question_type: "mcq"|"short_answer", question, options[],
+correct_answer, explanation, marks, created_at}`
 
 ### 8. assessment_results
-Verified evaluation of a submitted answer (score computed by backend).
-`{_id, user_id, session_id, question_id, user_answer, is_correct,
-score, feedback, evaluated_at}`
+Verified evaluation of a submitted answer (Phase 10; marks computed by
+the backend — MCQ exact match, short answer from validated AI
+`score_percent`, correct at >=60%).
+`{_id, user_id, session_id, question_id, topic, difficulty, question_type,
+user_answer, is_correct, marks_awarded, max_marks, feedback,
+key_concepts_covered[], missing_points[], correct_answer, explanation,
+evaluated_at}`
+
+> One document **per submission (attempt)**. There is deliberately no
+> unique index on `question_id` and no deduplication: answering the same
+> question again (e.g. retry after reading the explanation) creates a new
+> document, and history lists every attempt newest-first. A single request
+> still saves exactly one document — never zero on success, never two.
 
 ### 9. feedback
 Explicit student feedback after teaching/practice.

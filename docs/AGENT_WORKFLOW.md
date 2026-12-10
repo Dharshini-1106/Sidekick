@@ -88,9 +88,41 @@ Endpoint: `POST /api/assistant/chat` (see `docs/API.md`). Tests:
 `backend/tests/test_assistant.py` (fake collections covering messages/
 sessions, stub Gemini).
 
+## Phase 10 workflows (implemented)
+
+Two small subgraphs share `PracticeState` (`build_practice_*_graph` in
+`app/agent/graph.py`, helpers in `app/services/practice_service.py`):
+
+```
+generation:  START -> load_context -> generate_and_save_questions -> END
+evaluation:  START -> load_question -> evaluate_mcq (MCQ, no Gemini call)
+                                   -> evaluate_short (Gemini judgement)
+             -> save_assessment -> END        (any node error -> END, nothing saved)
+```
+
+- **load_context / load_question** read real MongoDB documents scoped by
+  `user_id` (`student_profiles`, `learning_plans`, `practice_questions`).
+  Missing profile/plan is fine for generation; a missing or foreign-owned
+  question ends evaluation with `question_not_found` (404).
+- **generate_and_save_questions** builds the prompt from profile/plan
+  context + requested topic/difficulty/type/count, validates Gemini JSON
+  with Pydantic (exact count; MCQ = 4 distinct options with the correct
+  answer matching one option), then saves to `practice_questions`.
+- **evaluate_mcq** is deterministic (normalized exact match; marks are
+  all-or-nothing). **evaluate_short** asks Gemini for
+  `{is_correct, score_percent, feedback, key_concepts_covered,
+  missing_points}`, validates it, and the backend computes
+  `marks = max_marks × score_percent / 100` (correct at ≥60%).
+- **save_assessment** writes exactly one `assessment_results` document
+  per successful submission.
+
+Endpoints: `POST /api/practice/generate`, `POST /api/practice/submit`,
+`GET /api/practice/{user_id}/history` (see `docs/API.md`). Tests:
+`backend/tests/test_practice.py` (fake collections covering
+questions/assessments, stub Gemini).
+
 ## Not implemented yet (future phases, by design)
 
-- Practice generation + verified evaluation (Phase 10)
 - Feedback collection, persistent memory, adaptive behaviour (Phases 11–12)
 - Session 1 vs Session 5 comparison demo (Phase 13)
 - Authentication

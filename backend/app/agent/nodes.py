@@ -387,3 +387,166 @@ def make_generate_and_save_plan_node(gemini_service, profile_collection_provider
         return {"plan": plan, "error": "", "follow_up_question": ""}
 
     return generate_and_save
+
+
+# ---------------------------------------------------------------------------
+# Phase 10 practice nodes.
+# Two small graphs share PracticeState:
+#   generation:  load_context -> generate_and_save_questions
+#   evaluation:  load_question -> evaluate_mcq | evaluate_short
+#                -> save_assessment
+# Providers are callables resolved at call time (production: MongoDB after
+# lifespan; tests: fakes). Existing chat/plan/assistant graphs untouched.
+# ---------------------------------------------------------------------------
+
+from app.agent.state import PracticeState  # noqa: E402
+from app.services.practice_service import (  # noqa: E402
+    InvalidEvaluationOutput,
+    InvalidGeneratedQuestions,
+    InvalidSubmission,
+    PracticeQuestionNotFound,
+    build_evaluation_prompt,
+    build_generation_prompt,
+    evaluate_mcq,
+    evaluate_short_result,
+    find_question,
+    parse_generated_questions,
+    parse_short_evaluation,
+    save_assessment,
+    save_questions,
+)
+
+
+def make_load_practice_context_node(profile_provider, plans_provider):
+    """Generation node 1: load REAL profile + latest plan when they exist.
+
+    Both are optional context here (the topic/difficulty come from the
+    request), so missing profile/plan is NOT an error — nothing invented.
+    """
+
+    def load_context(state: PracticeState) -> dict:
+        try:
+            profile = profile_provider().find_one({"user_id": state["user_id"]})
+            plan = get_latest_plan(plans_provider(), state["user_id"])
+        except (DatabaseConnectionError, PyMongoError):
+            return {"profile": None, "learning_plan": None, "error": "database_unavailable"}
+        return {"profile": profile, "learning_plan": plan, "error": ""}
+
+    return load_context
+
+
+def route_after_practice_context(state: PracticeState) -> str:
+    return "end_with_error" if state.get("error") else "generate_and_save_questions"
+
+
+def make_generate_and_save_practice_node(gemini_service, questions_provider):
+    """Generation node 2: Gemini -> validated questions -> practice_questions."""
+
+    def generate_and_save_questions(state: PracticeState) -> dict:
+        prompt = build_generation_prompt(
+            profile=state.get("profile"),
+            learning_plan=state.get("learning_plan"),
+            topic=state.get("topic", ""),
+            difficulty=state.get("difficulty", "medium"),
+            question_type=state.get("question_type", "mcq"),
+            count=state.get("count", 3),
+        )
+        try:
+            raw = gemini_service.generate(prompt)
+            generated = parse_generated_questions(raw, state.get("question_type", "mcq"), state.get("count", 3))
+        except GeminiNotConfigured:
+            return {"questions": [], "error": "gemini_not_configured"}
+        except GeminiRequestError:
+            return {"questions": [], "error": "gemini_failed"}
+        except InvalidGeneratedQuestions:
+            return {"questions": [], "error": "invalid_ai_output"}
+        try:
+            documents = save_questions(
+                questions_provider(),
+                state["user_id"],
+                state.get("topic", ""),
+                state.get("difficulty", "medium"),
+                state.get("question_type", "mcq"),
+                generated,
+            )
+        except (DatabaseConnectionError, PyMongoError):
+            return {"questions": [], "error": "database_unavailable"}
+        return {"questions": documents, "error": ""}
+
+    return generate_and_save_questions
+
+
+def make_load_practice_question_node(questions_provider):
+    """Evaluation node 1: load the question strictly scoped to its owner."""
+
+    def load_question(state: PracticeState) -> dict:
+        try:
+            question = find_question(questions_provider(), state["user_id"], state["question_id"])
+        except PracticeQuestionNotFound:
+            return {"question": None, "error": "question_not_found"}
+        except (DatabaseConnectionError, PyMongoError):
+            return {"question": None, "error": "database_unavailable"}
+        return {"question": question, "error": ""}
+
+    return load_question
+
+
+def route_after_load_question(state: PracticeState) -> str:
+    if state.get("error"):
+        return "end_with_error"
+    question = state.get("question") or {}
+    return "evaluate_mcq" if question.get("question_type") == "mcq" else "evaluate_short"
+
+
+def evaluate_mcq_node(state: PracticeState) -> dict:
+    """Evaluation node (MCQ): deterministic marking, no Gemini call."""
+    try:
+        result = evaluate_mcq(state.get("question") or {}, state.get("answer", ""))
+    except InvalidSubmission:
+        return {"result": None, "error": "invalid_submission"}
+    return {"result": result, "error": ""}
+
+
+def make_evaluate_short_node(gemini_service):
+    """Evaluation node (short answer): Gemini judgement, backend-forced marks."""
+
+    def evaluate_short(state: PracticeState) -> dict:
+        question = state.get("question") or {}
+        prompt = build_evaluation_prompt(question, state.get("answer", ""))
+        try:
+            raw = gemini_service.generate(prompt)
+            evaluation = parse_short_evaluation(raw)
+        except GeminiNotConfigured:
+            return {"result": None, "error": "gemini_not_configured"}
+        except GeminiRequestError:
+            return {"result": None, "error": "gemini_failed"}
+        except InvalidEvaluationOutput:
+            return {"result": None, "error": "invalid_ai_output"}
+        return {"result": evaluate_short_result(question, evaluation), "error": ""}
+
+    return evaluate_short
+
+
+def route_after_practice_evaluation(state: PracticeState) -> str:
+    return "end_with_error" if state.get("error") else "save_assessment"
+
+
+def make_save_assessment_node(assessments_provider):
+    """Evaluation node 3: persist the verified assessment exactly once."""
+
+    def save_result(state: PracticeState) -> dict:
+        try:
+            document = save_assessment(
+                assessments_provider(),
+                state["user_id"],
+                state.get("question") or {},
+                state.get("answer", ""),
+                state.get("result") or {},
+            )
+        except (DatabaseConnectionError, PyMongoError):
+            return {"error": "database_unavailable"}
+        result = dict(state.get("result") or {})
+        result["saved_document"] = document
+        return {"result": result, "error": ""}
+
+    return save_result

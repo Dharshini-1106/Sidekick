@@ -24,21 +24,30 @@ from app.agent.nodes import (
     ask_follow_up,
     ask_follow_up_assistant,
     check_clarity,
+    evaluate_mcq_node,
+    make_evaluate_short_node,
+    make_generate_and_save_practice_node,
     make_generate_and_save_plan_node,
     make_generate_assistant_answer_node,
     make_generate_response_node,
+    make_load_practice_context_node,
+    make_load_practice_question_node,
     make_persist_assistant_messages_node,
     make_retrieve_assistant_context_node,
     make_retrieve_profile_node,
+    make_save_assessment_node,
     prepare_assistant_prompt,
     route_after_assistant_clarity,
     route_after_clarity,
     route_after_generate,
+    route_after_load_question,
+    route_after_practice_context,
+    route_after_practice_evaluation,
     route_after_retrieve_profile,
     understand_assistant_question,
     understand_request,
 )
-from app.agent.state import AgentState, AssistantState, LearningPlanState
+from app.agent.state import AgentState, AssistantState, LearningPlanState, PracticeState
 from app.services.gemini_service import GeminiService
 
 
@@ -195,4 +204,99 @@ def build_assistant_graph(
         {"persist_messages": "persist_messages", "end": END},
     )
     builder.add_edge("persist_messages", END)
+    return builder.compile()
+
+
+def _default_questions_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["practice_questions"]
+
+
+def _default_assessments_collection():
+    from app.db.mongodb import mongo_manager
+
+    return mongo_manager.get_database()["assessment_results"]
+
+
+def build_practice_generation_graph(
+    gemini_service=None,
+    profile_collection_provider=None,
+    plans_collection_provider=None,
+    questions_collection_provider=None,
+):
+    """Compile the Phase 10 question-generation subgraph.
+
+    Flow: START -> load_context -> generate_and_save_questions -> END
+    (context loads are optional; errors end via the error state).
+    """
+    service = gemini_service or GeminiService()
+    builder = StateGraph(PracticeState)
+    builder.add_node(
+        "load_context",
+        make_load_practice_context_node(
+            profile_collection_provider or _default_profile_collection,
+            plans_collection_provider or _default_plans_collection,
+        ),
+    )
+    builder.add_node(
+        "generate_and_save_questions",
+        make_generate_and_save_practice_node(
+            service, questions_collection_provider or _default_questions_collection
+        ),
+    )
+    builder.add_edge(START, "load_context")
+    builder.add_conditional_edges(
+        "load_context",
+        route_after_practice_context,
+        {"generate_and_save_questions": "generate_and_save_questions", "end_with_error": END},
+    )
+    builder.add_edge("generate_and_save_questions", END)
+    return builder.compile()
+
+
+def build_practice_evaluation_graph(
+    gemini_service=None,
+    questions_collection_provider=None,
+    assessments_collection_provider=None,
+):
+    """Compile the Phase 10 answer-evaluation subgraph.
+
+    Flow: START -> load_question -> evaluate_mcq (deterministic, no Gemini)
+                                -> evaluate_short (Gemini judgement)
+             -> save_assessment -> END   (any node error -> END, nothing saved)
+    """
+    service = gemini_service or GeminiService()
+    builder = StateGraph(PracticeState)
+    builder.add_node(
+        "load_question",
+        make_load_practice_question_node(questions_collection_provider or _default_questions_collection),
+    )
+    builder.add_node("evaluate_mcq", evaluate_mcq_node)
+    builder.add_node("evaluate_short", make_evaluate_short_node(service))
+    builder.add_node(
+        "save_assessment",
+        make_save_assessment_node(assessments_collection_provider or _default_assessments_collection),
+    )
+    builder.add_edge(START, "load_question")
+    builder.add_conditional_edges(
+        "load_question",
+        route_after_load_question,
+        {
+            "evaluate_mcq": "evaluate_mcq",
+            "evaluate_short": "evaluate_short",
+            "end_with_error": END,
+        },
+    )
+    builder.add_conditional_edges(
+        "evaluate_mcq",
+        route_after_practice_evaluation,
+        {"save_assessment": "save_assessment", "end_with_error": END},
+    )
+    builder.add_conditional_edges(
+        "evaluate_short",
+        route_after_practice_evaluation,
+        {"save_assessment": "save_assessment", "end_with_error": END},
+    )
+    builder.add_edge("save_assessment", END)
     return builder.compile()

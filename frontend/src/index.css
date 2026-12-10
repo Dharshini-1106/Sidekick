@@ -285,6 +285,21 @@ button { font: inherit; cursor: pointer; }
 .chat-meta .pill { font-size: 0.72rem; }
 .chat-next-action { margin-top: 8px; font-size: 0.82rem; color: var(--blue-700); font-weight: 600; }
 
+/* Phase 10 practice UI */
+.practice-progress { height: 8px; border-radius: 999px; background: var(--blue-100); overflow: hidden; margin: 12px 0 4px; }
+.practice-progress-fill { height: 100%; background: var(--blue-600); border-radius: 999px; transition: width 0.25s ease; }
+.practice-textarea {
+  width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+  font: inherit; background: #fff; min-height: 110px; resize: vertical; box-sizing: border-box;
+}
+.practice-textarea:disabled { background: #f1f5f9; color: var(--muted); }
+.eval-box { border-radius: 14px; padding: 14px 16px; margin-top: 14px; border: 1px solid var(--border); background: #fff; }
+.eval-box.correct { background: #f0fdf4; border-color: #bbf7d0; }
+.eval-box.wrong { background: #fffbeb; border-color: #fde68a; }
+.eval-box p { margin: 6px 0; line-height: 1.5; }
+.history-item { border-top: 1px solid var(--border); padding: 12px 0; }
+.history-item:first-of-type { border-top: none; }
+
 .option-btn {
   display: flex; align-items: center; gap: 10px; width: 100%;
   text-align: left; background: #fff; border: 1px solid var(--border);

@@ -89,3 +89,32 @@ class AssistantState(TypedDict):
     # "" | "gemini_not_configured" | "gemini_failed" | "invalid_response"
     # | "database_unavailable"
     error: str
+
+
+class PracticeState(TypedDict):
+    """State for the Phase 10 practice workflows (one shape, two graphs).
+
+    Generation graph uses topic/difficulty/question_type/count ->
+    profile/learning_plan (loaded context) -> questions (saved docs,
+    backend-only fields included; routes strip them before responding).
+    Evaluation graph uses question_id/answer -> question (loaded doc,
+    owner-scoped) -> result (marks/feedback computed on the backend).
+    """
+
+    user_id: str
+    # generation inputs
+    topic: str
+    difficulty: str
+    question_type: str  # "mcq" | "short_answer"
+    count: int
+    profile: dict | None
+    learning_plan: dict | None
+    questions: list[dict]
+    # evaluation inputs/outputs
+    question_id: str
+    answer: str
+    question: dict | None
+    result: dict | None
+    # "" | "question_not_found" | "invalid_submission" | "gemini_not_configured"
+    # | "gemini_failed" | "invalid_ai_output" | "database_unavailable"
+    error: str
