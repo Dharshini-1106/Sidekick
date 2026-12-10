@@ -47,3 +47,16 @@ def initial_state(user_id: str, user_message: str) -> AgentState:
         "next_action": "",
         "error": "",
     }
+
+
+class LearningPlanState(TypedDict):
+    """State for the Phase 8 plan-generation subgraph (separate from chat)."""
+
+    user_id: str
+    duration_weeks: int | None  # explicitly provided by the student, else None
+    profile: dict | None  # real student_profiles document, loaded by node 1
+    plan: dict | None  # saved learning_plans document, produced by node 2
+    follow_up_question: str  # set when the duration is missing
+    # "" | "profile_not_found" | "deadline_missing" | "gemini_not_configured"
+    # | "gemini_failed" | "invalid_ai_output" | "database_unavailable"
+    error: str

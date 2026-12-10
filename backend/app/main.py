@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes.agent import router as agent_router
 from app.api.routes.ai import router as ai_router
 from app.api.routes.health import router as health_router
+from app.api.routes.learning_plan import router as learning_plan_router
 from app.api.routes.profile import router as profile_router
 from app.core.config import (
     APP_DESCRIPTION,
@@ -91,6 +92,8 @@ app.include_router(profile_router)
 app.include_router(ai_router)
 # Phase 7: first LangGraph agent turn under /api/agent/chat.
 app.include_router(agent_router)
+# Phase 8: personalized learning plans under /api/learning-plan.
+app.include_router(learning_plan_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

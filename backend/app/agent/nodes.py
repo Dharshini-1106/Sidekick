@@ -178,3 +178,69 @@ def make_generate_response_node(gemini_service: GeminiService):
         return {"response": text, "next_action": "responded", "error": ""}
 
     return generate_response
+
+
+# ---------------------------------------------------------------------------
+# Phase 8 learning-plan subgraph nodes.
+# Collection access goes through provider callables so production resolves
+# MongoDB at call time (after lifespan startup) and tests inject fakes.
+# ---------------------------------------------------------------------------
+
+from pymongo.errors import PyMongoError  # noqa: E402
+
+from app.agent.state import LearningPlanState  # noqa: E402
+from app.db.mongodb import DatabaseConnectionError  # noqa: E402
+from app.services.learning_plan_service import (  # noqa: E402
+    DeadlineMissing,
+    InvalidPlanOutput,
+    ProfileNotFound,
+    generate_and_save_plan,
+    get_profile_document,
+)
+
+
+def make_retrieve_profile_node(profile_collection_provider):
+    """Plan node 1: load the student's real profile, or stop with an error code."""
+
+    def retrieve_profile(state: LearningPlanState) -> dict:
+        try:
+            profile = get_profile_document(profile_collection_provider(), state["user_id"])
+        except ProfileNotFound:
+            return {"profile": None, "error": "profile_not_found"}
+        except (DatabaseConnectionError, PyMongoError):
+            return {"profile": None, "error": "database_unavailable"}
+        return {"profile": profile, "error": ""}
+
+    return retrieve_profile
+
+
+def route_after_retrieve_profile(state: LearningPlanState) -> str:
+    """Conditional edge: profile loaded -> generate; otherwise finish."""
+    return "generate_and_save_plan" if state.get("profile") else "end_with_error"
+
+
+def make_generate_and_save_plan_node(gemini_service, profile_collection_provider, plans_collection_provider):
+    """Plan node 2: Gemini -> validated JSON -> saved learning_plans document."""
+
+    def generate_and_save(state: LearningPlanState) -> dict:
+        try:
+            plan = generate_and_save_plan(
+                profile_collection_provider(),
+                plans_collection_provider(),
+                gemini_service,
+                state["user_id"],
+                state.get("duration_weeks"),
+            )
+        except DeadlineMissing as exc:
+            return {"plan": None, "error": "deadline_missing", "follow_up_question": str(exc)}
+        except GeminiNotConfigured:
+            return {"plan": None, "error": "gemini_not_configured"}
+        except GeminiRequestError:
+            return {"plan": None, "error": "gemini_failed"}
+        except InvalidPlanOutput:
+            return {"plan": None, "error": "invalid_ai_output"}
+        except (DatabaseConnectionError, PyMongoError):
+            return {"plan": None, "error": "database_unavailable"}
+        return {"plan": plan, "error": "", "follow_up_question": ""}
+
+    return generate_and_save

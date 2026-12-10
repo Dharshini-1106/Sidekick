@@ -81,9 +81,17 @@ preferred_length: "short"|"medium"|"long", wants_more_practice: bool,
 language_simple: bool, updated_at}`
 
 ### 4. learning_plans
-Generated plan + user approval state.
-`{_id, user_id, plan_id, topics[], weekly_schedule, status:
-"draft"|"approved"|"updated", approved_by_user: bool, created_at}`
+Gemini-generated plan + user approval state (implemented in Phase 8).
+One document per generation; GET returns the latest by `created_at`.
+`target_role` and `daily_study_minutes` are copied from the student
+profile (authoritative), never taken from AI text.
+`{_id, user_id, plan_id, title, target_role, overall_goal,
+duration_weeks, daily_study_minutes,
+phases[{phase_number, name, weeks, objective, topics[],
+daily_tasks[], practice_activities[], milestone}],
+milestones[], status: "draft"|"approved",
+progress_status: "not_started"|"in_progress"|"completed"|"paused",
+created_at, updated_at}`
 
 ### 5. learning_sessions
 One row per study session. Session number makes Session 1 vs 5 possible.

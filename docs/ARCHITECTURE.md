@@ -57,7 +57,8 @@ D:\Vilnder\                     <- Git repo root (rename folder to prepmate-ai i
     |   |-- services\           memory_service.py, plan_service.py,
     |   |                       practice_service.py, feedback_service.py
     |   |-- agent\              graph.py + state.py + nodes.py (Phase 7 implemented:
-    |   |                       understand -> clarity -> follow-up | Gemini response)
+    |   |                       understand -> clarity -> follow-up | Gemini response;
+    |   |                       Phase 8 adds retrieve_profile -> generate_and_save_plan subgraph)
     |   `-- utils\              errors.py, time.py
     `-- tests\                  pytest backend tests (Phase 14)
 ```

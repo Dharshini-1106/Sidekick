@@ -126,6 +126,27 @@ Clear request, e.g. `"I want to prepare for a Java Developer role. Explain Java 
 without it: clean `503`. Blank/over-2000-char messages → `422`.
 Provider failure → clean `502`. No keys or internal details are exposed.
 
+## Phase 8 – Personalized learning plan
+
+Built from the student's real MongoDB profile via Gemini (validated
+JSON, saved to `learning_plans` as a draft). The student must provide
+the preparation duration — it is never guessed.
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/learning-plan/generate` | Body `{"user_id":"...","duration_weeks":8}` → 201 saved draft plan. Errors: 404 no profile (complete onboarding), 400 follow-up question when duration missing, 503 Gemini not configured / DB down, 502 AI failure or invalid AI JSON, 422 validation. |
+| `GET /api/learning-plan/{user_id}` | Latest saved plan → 200, or 404 when none exists yet. |
+| `PUT /api/learning-plan/{user_id}` | `{"status":"approved"}` approve, `{"progress_status":"in_progress"}` progress, or `{"duration_weeks":4}` regenerate as a new draft. 404 when no plan exists. |
+
+Generation runs as a small LangGraph subgraph
+(`retrieve_profile → generate_and_save_plan`, in `app/agent/graph.py`)
+around `app/services/learning_plan_service.py`; the Phase 7 chat
+endpoint is unchanged. Plan response fields: `plan_id, user_id, title,
+target_role, overall_goal, duration_weeks, daily_study_minutes,
+phases[{phase_number,name,weeks,objective,topics,daily_tasks,
+practice_activities,milestone}], milestones, status, progress_status,
+created_at, updated_at`.
+
 ## Onboarding flow (run both servers)
 
 ```powershell

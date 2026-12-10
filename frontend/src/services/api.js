@@ -56,5 +56,24 @@ export function updateProfile(userId, payload) {
   });
 }
 
-// Phase 3/4 note: GET /api/health remains available for manual checks in
-// the browser / curl. No page displays fake health data.
+// Phase 5 note: GET /api/health remains available for manual checks.
+
+// Phase 8 learning-plan APIs (real calls; plan generation uses Gemini
+// on the backend and the student's saved MongoDB profile).
+export function getLearningPlan(userId) {
+  return requestJson(`/learning-plan/${encodeURIComponent(userId)}`);
+}
+
+export function generateLearningPlan(userId, durationWeeks) {
+  return requestJson("/learning-plan/generate", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, duration_weeks: durationWeeks ?? null }),
+  });
+}
+
+export function updateLearningPlan(userId, payload) {
+  return requestJson(`/learning-plan/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
