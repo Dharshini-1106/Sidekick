@@ -14,10 +14,12 @@ unavailable — it never pretends to be connected.
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.health import router as health_router
+from app.api.routes.profile import router as profile_router
 from app.core.config import (
     APP_DESCRIPTION,
     APP_NAME,
@@ -81,6 +83,19 @@ app.add_middleware(
 
 # Attach route groups. Health routes live under /api (see health.py).
 app.include_router(health_router)
+# Phase 5: student onboarding/profile routes under /api/profile.
+app.include_router(profile_router)
+
+
+@app.exception_handler(DatabaseConnectionError)
+async def database_connection_error_handler(request: Request, exc: DatabaseConnectionError):
+    """Safety net: any DatabaseConnectionError escaping a route/dependency
+    becomes a clean 503. The exception text is never sent to clients."""
+    logger.warning("Database unavailable during request: %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database is unavailable. Please try again later."},
+    )
 
 
 @app.get("/", response_model=RootResponse, tags=["Root"], summary="Backend root")

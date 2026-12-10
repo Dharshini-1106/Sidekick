@@ -8,12 +8,14 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  UserPlus,
 } from "lucide-react";
 
 // Sidebar navigation. `closeOnNavigate` lets the mobile sidebar close
 // itself when a link is tapped (handled in Layout.jsx).
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/onboarding", label: "Onboarding", icon: UserPlus },
   { to: "/learning-plan", label: "Learning Plan", icon: Map },
   { to: "/assistant", label: "Learning Assistant", icon: Bot },
   { to: "/practice", label: "Practice", icon: Target },

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   Award,
@@ -18,11 +18,14 @@ import {
   sampleWeakAreas,
 } from "../data/sampleData.js";
 
-// Dashboard: a summary of today. All numbers are SAMPLE until Phase 5+ APIs.
+// Dashboard: study summary (sample figures) plus the real Phase 5
+// profile saved state passed from the onboarding form.
 const statIcons = [BookOpen, Target, Flame, Award];
 
 export default function DashboardPage() {
   const student = useStudent();
+  const location = useLocation();
+  const savedState = location.state?.profileSaved; // "created" | "updated" | undefined
 
   return (
     <main className="page">
@@ -34,8 +37,26 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <BackendNotice phaseText="Real profile and progress data arrives with onboarding and progress APIs in Phases 5 and 13." />
+      {savedState && (
+        <div className="notice notice-success" role="status" style={{ marginBottom: 16 }}>
+          <CheckCircle2 size={19} />
+          <p>
+            <strong>
+              Profile {savedState === "updated" ? "updated" : "saved"} successfully in MongoDB.
+            </strong>{" "}
+            You can reopen Onboarding any time to edit it. The cards below are
+            still sample layout data — real progress arrives in later phases.
+          </p>
+        </div>
+      )}
 
+      <BackendNotice phaseText="Your onboarding profile is now saved for real via the Phase 5 API. Real progress data arrives with later phases." />
+
+      <div style={{ height: 16, display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <Link to="/onboarding" className="btn btn-secondary">
+          {savedState ? "Edit your profile" : "Complete onboarding / Edit profile"} <ArrowRight size={16} />
+        </Link>
+      </div>
       <div style={{ height: 16 }} />
       <div className="grid grid-stats">
         {sampleStats.map((s, i) => (

@@ -64,10 +64,15 @@ Login/demo identity for one student.
 `{_id, user_id, name, email, created_at}`
 
 ### 2. student_profiles
-Onboarding answers: goals, target companies/roles, current level,
-subjects, daily study time, placement timeline.
-`{_id, user_id, goals[], current_level, subjects[], daily_minutes,
-target_role, placement_date, created_at, updated_at}`
+Onboarding answers (implemented in Phase 5, one document per `user_id`,
+enforced by the unique `idx_user_id` index):
+`{_id, user_id, name, college_name, degree_and_department,
+current_semester, expected_graduation_year, cgpa, target_role,
+programming_languages[], current_skills[], difficult_topics[],
+preparation_goals[], explanation_style, learning_method,
+study_time_minutes, created_at, updated_at}`
+Learning-preference fields live inside this profile document in Phase 5;
+later phases may also mirror them into `learning_preferences`.
 
 ### 3. learning_preferences
 How the student learns best – the heart of adaptation.

@@ -181,6 +181,44 @@ button { font: inherit; cursor: pointer; }
 }
 .notice svg { flex: none; margin-top: 2px; }
 .notice p { margin: 0; }
+.notice-error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.notice-success { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+
+/* ---------- Onboarding form (Phase 5) ---------- */
+
+.form-card { display: grid; gap: 6px; }
+.form-section-title { margin-top: 22px !important; }
+.form-grid {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-bottom: 8px;
+}
+.field { display: grid; gap: 6px; font-weight: 600; font-size: 0.92rem; }
+.field input,
+.field select,
+.field textarea {
+  padding: 11px 12px; border-radius: 11px; width: 100%;
+  border: 1px solid var(--border); font: inherit; font-weight: 400;
+  background: #fff; color: var(--ink);
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus { outline: 2px solid var(--blue-100); border-color: var(--blue-500); }
+.field-group {
+  border: 1px solid var(--border); border-radius: 12px;
+  padding: 12px 14px; margin: 10px 0; display: grid; gap: 8px;
+}
+.field-group legend { font-weight: 700; font-size: 0.92rem; padding: 0 6px; }
+.checkbox-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.check-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 7px 12px; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+  background: #fff;
+}
+.check-chip:has(input:checked) { background: var(--blue-50); border-color: var(--blue-500); color: var(--blue-700); }
+.radio-row { display: flex; align-items: center; gap: 8px; font-size: 0.93rem; cursor: pointer; }
+.form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
 
 /* ---------- Landing page ---------- */
 
