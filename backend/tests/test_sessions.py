@@ -154,22 +154,16 @@ def seed_full_journey(env, user_id="learner"):
     seed_message(env, user_id, "sess-1", day=0)
     seed_message(env, user_id, "sess-1", day=0)
     seed_message(env, user_id, "sess-5", day=40)
-    # Session 1 linked attempts: SQL easy, avg 50%.
     seed_attempt(env, user_id, "sess-1", "SQL", "easy", 40, at(0, 12))
     seed_attempt(env, user_id, "sess-1", "SQL", "easy", 60, at(0, 13))
-    # Unlinked practice between sessions (pre-existing Phase 10 behaviour:
-    # practice questions carry session_id=None) — strong Java scores.
     for day, pct in [(10, 90), (11, 95), (12, 100)]:
         seed_attempt(env, user_id, None, "Java", "medium", pct, at(day))
-    # Session 5 linked attempts: Java medium, avg 95%.
     seed_attempt(env, user_id, "sess-5", "Java", "medium", 90, at(40, 12))
     seed_attempt(env, user_id, "sess-5", "Java", "medium", 100, at(40, 13))
-    # Session 5 feedback asking for simple explanations.
     seed_feedback(env, user_id, "sess-5", comment="Too complicated, explain simply.", day=40)
     seed_feedback(env, user_id, "sess-5", comment="Explain in simple words please.", day=40)
 
 
-# ------------------------------------------------------------------- history
 
 def test_user_with_no_sessions(session_env):
     data = client.get("/api/sessions/ghost").json()
@@ -194,7 +188,6 @@ def test_user_with_only_session_1(session_env):
     assert data["count"] == 1
     only = data["sessions"][0]
     assert only["session_number"] == 1 and only["topics_covered"] == ["SQL"]
-    # Missing evidence stays honestly empty/unavailable.
     assert only["feedback"]["count"] == 0 and only["feedback"]["entries"] == []
     assert only["feedback"]["average_rating"] is None
     assert only["assessments"]["attempts"] == 0
@@ -211,7 +204,7 @@ def test_user_with_only_session_1(session_env):
 
 
 def test_sessions_are_chronological(session_env):
-    for number in (3, 1, 2):  # inserted out of order on purpose
+    for number in (3, 1, 2):
         seed_session(session_env, "u1", number, f"sess-{number}", day=number * 10)
     data = client.get("/api/sessions/u1").json()
     assert [s["session_number"] for s in data["sessions"]] == [1, 2, 3]
@@ -232,7 +225,6 @@ def test_session_detail_endpoint_and_404(session_env):
     assert "Session 99 was not found" in missing.json()["detail"]
 
 
-# --------------------------------------------------------------- comparison
 
 def test_session1_vs_session5_uses_actual_stored_data(session_env):
     seed_full_journey(session_env)
@@ -242,18 +234,15 @@ def test_session1_vs_session5_uses_actual_stored_data(session_env):
     assert compare["missing_sessions"] == []
     a, b = compare["session_a"], compare["session_b"]
 
-    # Session 1: stored snapshot/topics, no feedback, SQL attempts avg 50%.
     assert a["explanation_style"] == "simple"
     assert a["topics_covered"] == ["SQL"]
     assert a["feedback"]["count"] == 0
     assert a["assessments"]["attempts"] == 2
     assert a["assessments"]["average_percent"] == 50
     assert a["assessments"]["topics"] == ["SQL"]
-    # Only 2 attempts existed by Session 1's end -> no difficulty guess.
     assert a["recommended_difficulty"]["sufficient_data"] is False
     assert a["recommended_difficulty"]["recommended_difficulty"] is None
 
-    # Session 5: frozen guidance, 2 simple-explanation feedbacks, Java avg 95%.
     assert b["adaptive_guidance"] == ["Use simple explanations in short sentences."]
     assert b["feedback"]["count"] == 2
     assert b["feedback"]["average_rating"] == 2
@@ -261,12 +250,10 @@ def test_session1_vs_session5_uses_actual_stored_data(session_env):
     assert b["assessments"]["attempts"] == 2
     assert b["assessments"]["average_percent"] == 95
     assert b["assessments"]["topics"] == ["Java"]
-    # Cumulative attempts by Session 5 are strong at medium -> hard.
     assert b["recommended_difficulty"]["sufficient_data"] is True
     assert b["recommended_difficulty"]["recommended_difficulty"] == "hard"
     assert b["recommended_difficulty"]["source"] == "recomputed_from_attempts_up_to_session_end"
 
-    # Changes cite the stored evidence; no invented improvement claim.
     changes = " ".join(compare["changes"])
     assert "Adaptive guidance appeared in Session 5" in changes
     assert "Use simple explanations in short sentences." in changes
@@ -290,7 +277,7 @@ def test_compare_custom_session_numbers(session_env):
 
 def test_missing_guidance_and_feedback_reported_honestly(session_env):
     seed_session(session_env, "u1", 1, "s1", day=0)
-    seed_session(session_env, "u1", 5, "s5", day=40)  # no guidance, no feedback, no attempts
+    seed_session(session_env, "u1", 5, "s5", day=40)
 
     compare = client.get("/api/sessions/u1/compare").json()
     assert compare["available"] is True
@@ -302,18 +289,16 @@ def test_missing_guidance_and_feedback_reported_honestly(session_env):
     ]
 
 
-# ------------------------------------------------------------------ isolation
 
 def test_sessions_never_mix_between_users(session_env):
     seed_full_journey(session_env, user_id="learner")
-    # Another user reusing the same session_id strings with own feedback.
     seed_session(session_env, "other", 1, "sess-1", day=0)
     seed_feedback(session_env, "other", "sess-1", rating=5, comment="Great detailed answer.", day=0)
     seed_attempt(session_env, "other", "sess-1", "DSA", "hard", 100, at(0, 12))
 
     learner = client.get("/api/sessions/learner/1").json()
-    assert learner["feedback"]["count"] == 0  # other's feedback not counted
-    assert learner["assessments"]["topics"] == ["SQL"]  # other's DSA attempt excluded
+    assert learner["feedback"]["count"] == 0
+    assert learner["assessments"]["topics"] == ["SQL"]
 
     other = client.get("/api/sessions/other/1").json()
     assert other["feedback"]["count"] == 1
@@ -323,7 +308,6 @@ def test_sessions_never_mix_between_users(session_env):
     assert client.get("/api/sessions/other").json()["count"] == 1
 
 
-# ------------------------------------------------------------------ db failure
 
 def test_database_failure_returns_503(session_env):
     app.dependency_overrides[get_learning_sessions_collection] = lambda: RaisingCollection()

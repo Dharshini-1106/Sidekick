@@ -72,7 +72,6 @@ def test_create_profile_returns_201_and_is_saved(fake_collection):
     assert data["target_role"] == "Java Developer"
     assert data["created_at"] == data["updated_at"]
     assert "_id" not in data
-    # Actually stored in the (fake) collection:
     assert fake_collection.find_one({"user_id": "test-user-001"})["cgpa"] == 8.5
 
 
@@ -81,7 +80,7 @@ def test_create_profile_generates_user_id_when_omitted(fake_collection):
     response = client.post("/api/profile", json=payload)
 
     assert response.status_code == 201
-    assert response.json()["user_id"]  # non-empty generated id
+    assert response.json()["user_id"]
 
 
 def test_duplicate_profile_is_rejected_with_409(fake_collection):
@@ -122,7 +121,7 @@ def test_update_profile_changes_fields_and_timestamp(fake_collection):
     assert data["cgpa"] == 9.1
     assert data["explanation_style"] == "step-by-step"
     assert data["difficult_topics"] == ["SQL JOINs"]
-    assert data["name"] == "Test Student"  # untouched fields preserved
+    assert data["name"] == "Test Student"
     assert data["created_at"] == created["created_at"]
     assert data["updated_at"] >= created["updated_at"]
 
@@ -136,14 +135,14 @@ def test_update_missing_profile_returns_404(fake_collection):
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda p: p.pop("name"),  # missing required field
-        lambda p: p.update(name="   "),  # blank after trim -> too short
-        lambda p: p.pop("target_role"),  # missing required field
-        lambda p: p.update(cgpa=99),  # out of 0-10 range
+        lambda p: p.pop("name"),
+        lambda p: p.update(name="   "),
+        lambda p: p.pop("target_role"),
+        lambda p: p.update(cgpa=99),
         lambda p: p.update(current_semester=99),
         lambda p: p.update(expected_graduation_year=1900),
-        lambda p: p.update(explanation_style="super-long"),  # not an allowed choice
-        lambda p: p.update(learning_method="videos"),  # not an allowed choice
+        lambda p: p.update(explanation_style="super-long"),
+        lambda p: p.update(learning_method="videos"),
         lambda p: p.update(study_time_minutes=0),
     ],
 )
@@ -154,7 +153,7 @@ def test_invalid_input_returns_422(fake_collection, mutate):
     response = client.post("/api/profile", json=payload)
 
     assert response.status_code == 422
-    assert fake_collection.documents == {}  # nothing was stored
+    assert fake_collection.documents == {}
 
 
 def test_database_unavailable_returns_clean_503():

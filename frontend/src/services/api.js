@@ -1,11 +1,7 @@
-// Single place where the frontend talks to the FastAPI backend.
-// Pages never build URLs themselves — they call these functions.
 
 export const apiBaseUrl =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
 
-// Bearer-token storage (backend-issued JWT). Only the token lives in
-// localStorage — never passwords or secrets.
 const TOKEN_KEY = "prepmate_token";
 
 export function getAuthToken() {
@@ -21,9 +17,6 @@ export function clearAuthToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-// On a 401 from a protected API (expired/invalid token), drop the stored
-// token and send the student to login. Auth endpoints themselves are
-// excluded so login errors surface as form messages instead of loops.
 function handleUnauthorized(path) {
   if (path.startsWith("/auth/") || !getAuthToken()) return;
   clearAuthToken();
@@ -32,9 +25,6 @@ function handleUnauthorized(path) {
   }
 }
 
-// Turn a failed HTTP response into a readable Error for the page to show.
-// FastAPI error bodies look like {detail: "message"} or, for validation,
-// {detail: [{loc, msg}, ...]} — both are handled here.
 async function parseError(response) {
   let message = `Request failed (${response.status}). Is the backend running on port 8000?`;
   try {
@@ -47,7 +37,6 @@ async function parseError(response) {
         .join("; ");
     }
   } catch {
-    // Non-JSON error body: keep the generic message above.
   }
   const error = new Error(message);
   error.status = response.status;
@@ -69,7 +58,6 @@ async function requestJson(path, options = {}) {
   return response.json();
 }
 
-// Authentication APIs (register/login return a bearer token + user).
 export function registerUser(name, email, password) {
   return requestJson("/auth/register", {
     method: "POST",
@@ -88,7 +76,6 @@ export function getMe() {
   return requestJson("/auth/me");
 }
 
-// Phase 5 profile APIs (real calls to FastAPI + MongoDB).
 export function createProfile(payload) {
   return requestJson("/profile", {
     method: "POST",
@@ -107,10 +94,6 @@ export function updateProfile(userId, payload) {
   });
 }
 
-// Phase 5 note: GET /api/health remains available for manual checks.
-
-// Phase 8 learning-plan APIs (real calls; plan generation uses AI provider
-// on the backend and the student's saved MongoDB profile).
 export function getLearningPlan(userId) {
   return requestJson(`/learning-plan/${encodeURIComponent(userId)}`);
 }
@@ -129,8 +112,6 @@ export function updateLearningPlan(userId, payload) {
   });
 }
 
-// Phase 9 learning-assistant API (real call; backend loads the student's
-// saved profile + latest plan, answers with the AI provider, and saves the turn).
 export function sendAssistantMessage(userId, message, sessionId) {
   return requestJson("/assistant/chat", {
     method: "POST",
@@ -142,9 +123,6 @@ export function sendAssistantMessage(userId, message, sessionId) {
   });
 }
 
-// Phase 10 practice APIs (real calls; questions are generated + saved by
-// the backend, answers are never revealed before submission, and every
-// submission is evaluated and saved as an assessment result).
 export function generatePractice(userId, topic, difficulty, questionType, count, sessionId = null) {
   return requestJson("/practice/generate", {
     method: "POST",
@@ -170,9 +148,6 @@ export function getPracticeHistory(userId) {
   return requestJson(`/practice/${encodeURIComponent(userId)}/history`);
 }
 
-// Phase 11 feedback + persistent memory APIs (real calls; preferences and
-// memory are recomputed deterministically on the backend from the
-// student's own saved feedback — never fabricated).
 export function submitFeedback(userId, payload) {
   return requestJson("/feedback", {
     method: "POST",
@@ -194,15 +169,10 @@ export function refreshMemory(userId) {
   });
 }
 
-// Phase 12 adaptive recommendations (computed deterministically on the
-// backend from this student's real feedback + practice attempts).
 export function getAdaptiveRecommendations(userId) {
   return requestJson(`/adaptive/${encodeURIComponent(userId)}`);
 }
 
-// Phase 13 session history + comparison (real stored learning_sessions
-// enriched with linked feedback/attempts; missing sessions are reported
-// by the backend, never invented).
 export function getSessionHistory(userId) {
   return requestJson(`/sessions/${encodeURIComponent(userId)}`);
 }

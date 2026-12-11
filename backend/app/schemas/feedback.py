@@ -26,7 +26,6 @@ def _trim(value):
     return value
 
 
-# --------------------------------------------------------------------- requests
 
 class SubmitFeedbackRequest(BaseModel):
     """Input for POST /api/feedback."""
@@ -44,13 +43,11 @@ class SubmitFeedbackRequest(BaseModel):
     @classmethod
     def _trim_fields(cls, value):
         trimmed = _trim(value)
-        # Optional text fields may legitimately be empty strings.
         if value is not None and trimmed is None and isinstance(value, str):
             return ""
         return trimmed
 
 
-# --------------------------------------------------------------------- responses
 
 class FeedbackResponse(BaseModel):
     feedback_id: str

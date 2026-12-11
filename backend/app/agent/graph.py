@@ -77,8 +77,6 @@ def build_graph(ai_service=None):
     return builder.compile()
 
 
-# Production graph, built once at import (compiling only wires nodes;
-# it does not call the AI provider or connect to anything external).
 agent_graph = build_graph()
 
 
@@ -186,12 +184,8 @@ def build_assistant_graph(
     plans_provider = plans_collection_provider or _default_plans_collection
     messages_provider = messages_collection_provider or _default_messages_collection
     sessions_provider = sessions_collection_provider or _default_sessions_collection
-    # Phase 11: preferences/memory are optional context (loaded in a
-    # failure-swallowing branch of the retrieve node), so real-collection
-    # defaults are safe even where no memory exists yet.
     preferences_provider = preferences_collection_provider or _default_preferences_collection
     memory_provider = memory_collection_provider or _default_memory_collection
-    # Phase 12: attempts/feedback feed the optional adaptive-context branch.
     assessments_provider = assessments_collection_provider or _default_assessments_collection
     feedback_provider = feedback_collection_provider or _default_feedback_collection
 

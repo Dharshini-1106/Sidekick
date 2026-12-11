@@ -38,7 +38,7 @@ def create_profile(collection, payload: StudentProfileCreate) -> dict:
     document.update({"user_id": user_id, "created_at": now, "updated_at": now})
     try:
         collection.insert_one(document)
-    except DuplicateKeyError as exc:  # race with the unique index
+    except DuplicateKeyError as exc:
         raise ProfileAlreadyExists(user_id) from exc
     return document
 

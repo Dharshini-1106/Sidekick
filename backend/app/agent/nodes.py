@@ -22,8 +22,6 @@ import re
 from app.agent.state import AgentState
 from app.services.ai_exceptions import AINotConfigured, AIRequestError
 
-# Topics PrepMate teaches. Matching is by simple word search, so the
-# agent only "knows" a topic when the student actually mentioned it.
 KNOWN_TOPICS = [
     "java",
     "python",
@@ -37,7 +35,6 @@ KNOWN_TOPICS = [
     "operating systems",
 ]
 
-# Keyword groups for intent detection, checked in this order.
 INTENT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     ("practice", ("practice", "quiz", "test me", "mock test", "exercise", "questions to solve")),
     ("learning_plan", ("study plan", "learning plan", "preparation plan", "plan for", "schedule")),
@@ -55,9 +52,7 @@ def _detect_intent(message_lower: str) -> str:
 
 def _detect_topic(message_lower: str) -> str:
     for topic in KNOWN_TOPICS:
-        # Word-boundary-ish match so "java" does not match inside other words.
         if re.search(rf"\b{re.escape(topic)}\b", message_lower):
-            # Display form for goals/messages ("sql" -> "SQL", "java" -> "Java").
             return {"sql": "SQL", "dsa": "DSA", "dbms": "DBMS"}.get(topic, topic.capitalize())
     return ""
 
@@ -72,10 +67,7 @@ def _extract_goal(message: str, topic: str) -> str:
         match = re.search(pattern, message, flags=re.IGNORECASE)
         if match:
             goal = match.group(1).strip(" .,-")
-            # Trim trailing chatter like "role placement. Explain loops".
             goal = re.split(r"\b(explain|teach|learn|help me|i want to learn)\b", goal)[0].strip(" .,-")
-            # "prepare for placement" states no real goal — the word
-            # "placement" alone must not count as one.
             if goal and goal.lower() not in {"placement", "placements", "placement preparation"}:
                 return goal[:120]
     if topic:
@@ -92,10 +84,6 @@ def understand_request(state: AgentState) -> dict:
     topic = _detect_topic(lowered)
     goal = _extract_goal(message, topic)
 
-    # Missing-information rules (beginner-simple and predictable):
-    # - a concept/practice request needs a topic,
-    # - a study-plan request needs a goal or topic to plan around,
-    # - anything else needs at least a goal phrase or a topic.
     missing: list[str] = []
     if intent in ("learn_concept", "practice") and not topic:
         missing.append("the specific topic you want to learn or practise")
@@ -176,15 +164,9 @@ def make_generate_response_node(ai_service):
     return generate_response
 
 
-# ---------------------------------------------------------------------------
-# Phase 9 learning-assistant nodes.
-# Flow: retrieve_context -> understand_question -> (clarify | prepare_prompt
-# -> generate_answer) -> persist_messages -> END. Providers are callables
-# resolved at call time (production: MongoDB after lifespan; tests: fakes).
-# ---------------------------------------------------------------------------
 
-from app.agent.state import AssistantState  # noqa: E402
-from app.services.assistant_service import (  # noqa: E402
+from app.agent.state import AssistantState
+from app.services.assistant_service import (
     InvalidAssistantResponse,
     build_assistant_prompt,
     detect_topic,
@@ -197,7 +179,7 @@ from app.services.assistant_service import (  # noqa: E402
     save_message,
     validate_assistant_response,
 )
-from app.services.learning_plan_service import get_latest_plan  # noqa: E402
+from app.services.learning_plan_service import get_latest_plan
 
 
 def make_retrieve_assistant_context_node(
@@ -237,8 +219,6 @@ def make_retrieve_assistant_context_node(
             learning_preferences = None
             memory = None
 
-        # Phase 12 adaptive branch is independent: its failure must not
-        # discard profile/plan/memory context loaded above.
         adaptive_context = ""
         adaptive_recommendations = None
         try:
@@ -276,11 +256,11 @@ def make_retrieve_assistant_context_node(
 
 def understand_assistant_question(state: AssistantState) -> dict:
     """Node 2: intent/topic + genuine-clarity check (reuses Phase 7 logic)."""
-    phase7 = understand_request({"user_message": state.get("user_message", "")})  # type: ignore[arg-type]
+    phase7 = understand_request({"user_message": state.get("user_message", "")})
     topic = detect_topic(state.get("user_message", ""), state.get("profile"), state.get("learning_plan"))
     missing = list(phase7.get("missing_information", []))
     if topic and phase7.get("detected_intent") in ("learn_concept", "practice", "general_placement", "interview_prep"):
-        missing = []  # a named topic is enough to teach around
+        missing = []
     needs_clarification = bool(missing)
     follow_up = ""
     if needs_clarification:
@@ -360,8 +340,6 @@ def make_persist_assistant_messages_node(messages_provider, sessions_provider):
                 state["session_id"],
                 state.get("detected_topic", ""),
                 state.get("explanation_style_used", "simple"),
-                # Phase 12 transparency: freeze the guidance actually used
-                # this turn into the session snapshot (existing field).
                 adaptive_guidance=(state.get("adaptive_recommendations") or {}).get("teaching_recommendations") or None,
             )
             save_message(messages, state["user_id"], state["session_id"], "user", state.get("user_message", ""))
@@ -373,17 +351,12 @@ def make_persist_assistant_messages_node(messages_provider, sessions_provider):
     return persist_messages
 
 
-# ---------------------------------------------------------------------------
-# Phase 8 learning-plan subgraph nodes.
-# Collection access goes through provider callables so production resolves
-# MongoDB at call time (after lifespan startup) and tests inject fakes.
-# ---------------------------------------------------------------------------
 
-from pymongo.errors import PyMongoError  # noqa: E402
+from pymongo.errors import PyMongoError
 
-from app.agent.state import LearningPlanState  # noqa: E402
-from app.db.mongodb import DatabaseConnectionError  # noqa: E402
-from app.services.learning_plan_service import (  # noqa: E402
+from app.agent.state import LearningPlanState
+from app.db.mongodb import DatabaseConnectionError
+from app.services.learning_plan_service import (
     DeadlineMissing,
     InvalidPlanOutput,
     ProfileNotFound,
@@ -439,18 +412,9 @@ def make_generate_and_save_plan_node(ai_service, profile_collection_provider, pl
     return generate_and_save
 
 
-# ---------------------------------------------------------------------------
-# Phase 10 practice nodes.
-# Two small graphs share PracticeState:
-#   generation:  load_context -> generate_and_save_questions
-#   evaluation:  load_question -> evaluate_mcq | evaluate_short
-#                -> save_assessment
-# Providers are callables resolved at call time (production: MongoDB after
-# lifespan; tests: fakes). Existing chat/plan/assistant graphs untouched.
-# ---------------------------------------------------------------------------
 
-from app.agent.state import PracticeState  # noqa: E402
-from app.services.practice_service import (  # noqa: E402
+from app.agent.state import PracticeState
+from app.services.practice_service import (
     InvalidEvaluationOutput,
     InvalidGeneratedQuestions,
     InvalidSubmission,
@@ -465,13 +429,13 @@ from app.services.practice_service import (  # noqa: E402
     save_assessment,
     save_questions,
 )
-from app.services.adaptive_service import (  # noqa: E402
+from app.services.adaptive_service import (
     build_assistant_context,
     build_recommendations_for_user,
     compute_recommendations,
     load_recent_assessments,
 )
-from app.services.memory_service import load_feedback_documents  # noqa: E402
+from app.services.memory_service import load_feedback_documents
 
 
 def make_load_practice_context_node(
@@ -548,8 +512,6 @@ def make_generate_and_save_practice_node(ai_service, questions_provider):
     """Generation node 2: AI provider -> validated questions -> practice_questions."""
 
     def generate_and_save_questions(state: PracticeState) -> dict:
-        # Phase 12: generate at the RESOLVED difficulty (manual choice or
-        # adaptive recommendation); never at the literal string "adaptive".
         resolved = state.get("resolved_difficulty") or (
             "medium" if state.get("difficulty") == "adaptive" else state.get("difficulty", "medium")
         )

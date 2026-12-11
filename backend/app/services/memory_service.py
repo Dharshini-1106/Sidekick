@@ -20,13 +20,10 @@ never copied into memory; only feedback-derived facts are stored.
 import uuid
 from datetime import datetime, timezone
 
-# A preference is confirmed only with at least this many supporting signals.
 CONFIRM_THRESHOLD = 2
-# Recomputation replays at most this many of the user's newest feedback docs.
 RECOMPUTE_LIMIT = 500
 EVIDENCE_IDS_KEPT = 5
 
-# --- keyword signals (matched against the lowercased comment) ----------------
 SIMPLE_KEYWORDS = ("simple", "simply", "simpler", "simplify", "too complicated", "too complex", "easy words", "plain english")
 DETAILED_KEYWORDS = ("detailed", "in detail", "in depth", "more detail", "too short", "explain more")
 SHORTER_KEYWORDS = ("shorter", "too long", "too lengthy", "brief", "concise", "short explanation")
@@ -46,7 +43,6 @@ PREFERENCE_LABELS = {
     "wants_more_practice": "Wants more practice questions",
 }
 
-# dimension -> (preference field, support keywords, oppose keywords or ())
 DIMENSIONS = {
     "simple": ("prefers_simple_explanations", SIMPLE_KEYWORDS, DETAILED_KEYWORDS),
     "shorter": ("prefers_shorter_explanations", SHORTER_KEYWORDS, DETAILED_KEYWORDS),
@@ -68,7 +64,6 @@ def _plural(n: int) -> str:
     return "entry" if n == 1 else "entries"
 
 
-# ------------------------------------------------------------------- feedback
 
 def save_feedback(feedback_collection, payload: dict) -> dict:
     """Persist one submitted feedback document (with a public feedback_id)."""
@@ -80,8 +75,6 @@ def save_feedback(feedback_collection, payload: dict) -> dict:
         "category": payload["category"],
         "rating": int(payload["rating"]),
         "comment": comment,
-        # Transparent derived flag (planned schema field): did the comment
-        # itself ask for simpler explanation?
         "likes_simple_examples": _contains(comment.lower(), SIMPLE_KEYWORDS),
         "topic": (payload.get("topic") or "").strip(),
         "difficulty_note": payload.get("difficulty_note"),
@@ -106,7 +99,6 @@ def _load_all_feedback(feedback_collection, user_id: str) -> list[dict]:
     return list(reversed(list(cursor)))
 
 
-# ------------------------------------------------------- preference extraction
 
 def _topic_difficulty_signal(document: dict) -> bool:
     """True when this feedback reports its topic as difficult."""
@@ -117,8 +109,6 @@ def _topic_difficulty_signal(document: dict) -> bool:
     return rating <= 2 or _contains(comment, DIFFICULT_TOPIC_KEYWORDS)
 
 
-# Public wrappers for other services (Phase 12 adaptive recommendations
-# reuse the exact same replay/signal rules — single source of truth).
 def topic_difficulty_signal(document: dict) -> bool:
     return _topic_difficulty_signal(document)
 
@@ -191,7 +181,6 @@ def preference_labels(preferences: dict | None) -> list[str]:
     return [label for field, label in PREFERENCE_LABELS.items() if preferences.get(field)]
 
 
-# ---------------------------------------------------------------------- memory
 
 def _observations(preferences: dict) -> list[str]:
     """Factual observation sentences with counts (never invented)."""
@@ -242,8 +231,6 @@ def build_memory_fields(user_id: str, preferences: dict, feedback_documents: lis
         "summary": " ".join(parts),
         "confirmed_preferences": labels,
         "difficult_topics": difficult,
-        # Alias kept for the planned schema; strengths/completed-topics are
-        # NOT populated in Phase 11 (they need assessment evidence, Phase 12+).
         "weak_areas": list(difficult),
         "preferences": {field: bool(preferences.get(field)) for field in PREFERENCE_LABELS},
         "observations": observations,

@@ -147,7 +147,7 @@ def seed_attempt(env, user_id, topic, difficulty, percent, day):
         "question_type": "mcq",
         "user_answer": "x",
         "is_correct": percent == 100,
-        "marks_awarded": percent / 10,  # max_marks 10 -> percent/10 marks
+        "marks_awarded": percent / 10,
         "max_marks": 10,
         "feedback": "",
         "key_concepts_covered": [],
@@ -182,7 +182,6 @@ def rec_for(data, topic):
     return next((r for r in data["topic_recommendations"] if r["topic"] == topic), None)
 
 
-# ---------------------------------------------------------- difficulty rules
 
 def test_no_history_is_insufficient_and_honest(adaptive_env):
     data = get_adaptive("ghost")
@@ -199,7 +198,7 @@ def test_single_low_score_triggers_no_strong_adaptation(adaptive_env):
     data = get_adaptive("u1")
     assert data["sufficient_data"] is False
     assert data["recommended_difficulty"] is None
-    assert rec_for(data, "SQL") is None  # 1 attempt < 2 needed for a topic rec
+    assert rec_for(data, "SQL") is None
 
 
 def test_repeated_low_scores_recommend_easy_and_revision(adaptive_env):
@@ -239,21 +238,17 @@ def test_declining_and_improving_trends(adaptive_env):
     assert get_adaptive("up")["score_trend"] == "improving"
 
 
-# ------------------------------------------- two histories, opposite results
 
 def test_two_histories_produce_opposite_recommendations(adaptive_env):
     env = adaptive_env
-    # History A: struggling with SQL + asks twice for simple explanations.
     seed_history(env, "learner-a", "SQL", "easy", [20, 30, 40, 30])
     submit_feedback(env, "learner-a", "Too complicated, please explain in simple words.", topic="SQL")
     submit_feedback(env, "learner-a", "Explain simply please, this is confusing.", topic="SQL")
-    # History B: comfortably strong at medium Java.
     seed_history(env, "learner-b", "Java", "medium", [90, 100, 80, 90])
 
     a = get_adaptive("learner-a")
     b = get_adaptive("learner-b")
 
-    # A adapts DOWN + gets teaching guidance + SQL flagged high priority.
     assert a["recommended_difficulty"] == "easy"
     assert a["average_score_percent"] == 30
     assert "Prefers simple explanations" in a["confirmed_preferences"]
@@ -263,25 +258,22 @@ def test_two_histories_produce_opposite_recommendations(adaptive_env):
     assert sql_rec["evidence"]["source"] == "assessments+feedback"
     assert sql_rec["evidence"]["feedback_reports"] == 2
 
-    # B adapts UP, no weak topics, no invented teaching preferences.
     assert b["recommended_difficulty"] == "hard"
     assert b["average_score_percent"] == 90
     assert b["weak_topics"] == []
     assert b["confirmed_preferences"] == []
     assert rec_for(b, "Java")["priority"] == "low"
 
-    # The observable behaviour genuinely differs between the two learners.
     assert a["recommended_difficulty"] != b["recommended_difficulty"]
 
 
-# ------------------------------------------------- feedback-driven guidance
 
 def test_feedback_only_difficult_topic_recommendation(adaptive_env):
     submit_feedback(adaptive_env, "u1", "DSA is confusing, hard to understand.", topic="DSA")
     submit_feedback(adaptive_env, "u1", "I struggle with DSA, not clear.", topic="DSA")
 
     data = get_adaptive("u1")
-    assert data["sufficient_data"] is False  # no attempts yet (difficulty)
+    assert data["sufficient_data"] is False
     rec = rec_for(data, "DSA")
     assert rec is not None and rec["priority"] == "medium"
     assert rec["evidence"]["source"] == "feedback"
@@ -322,7 +314,6 @@ def test_recommendations_work_with_pymongo_like_collections():
     assert result["topic_recommendations"] == []
 
 
-# ------------------------------------------------- practice generation modes
 
 def _generation_graph(env, assessments_provider=None):
     return build_practice_generation_graph(
@@ -358,19 +349,19 @@ def test_practice_adaptive_generation_uses_recommended_difficulty(adaptive_env):
     data = response.json()
     assert data["difficulty"] == "hard"
     assert data["difficulty_selection"] == "adaptive"
-    assert "90%" in data["difficulty_reason"]  # evidence explained to student
-    assert env["questions"].documents[0]["difficulty"] == "hard"  # actually used
+    assert "90%" in data["difficulty_reason"]
+    assert env["questions"].documents[0]["difficulty"] == "hard"
     assert "Difficulty: hard" in env["stub"].prompts[0]
-    assert "correct_answer" not in data["questions"][0]  # Phase 10 security kept
+    assert "correct_answer" not in data["questions"][0]
 
 
 def test_practice_manual_difficulty_overrides_recommendation(adaptive_env):
     env = adaptive_env
-    seed_history(env, "strong", "Java", "medium", [90, 100, 80, 90])  # would suggest hard
+    seed_history(env, "strong", "Java", "medium", [90, 100, 80, 90])
     graph = _generation_graph(env)
     app.dependency_overrides[get_practice_generation_graph] = lambda: graph
     try:
-        response = _generate(env, "easy", "strong")  # student chose easy
+        response = _generate(env, "easy", "strong")
     finally:
         app.dependency_overrides.pop(get_practice_generation_graph, None)
 
@@ -405,14 +396,13 @@ def test_practice_adaptive_db_failure_503_nothing_generated(adaptive_env):
         app.dependency_overrides.pop(get_practice_generation_graph, None)
 
     assert response.status_code == 503
-    assert env["stub"].prompts == []  # AI provider never called
+    assert env["stub"].prompts == []
     assert env["questions"].documents == []
 
 
-# ------------------------------------------------------- assistant context
 
 def _assistant_graph_with(env):
-    profile = {  # minimal fakes profile looked up by user_id in FakeCollection
+    profile = {
         "user_id": "learner-a", "target_role": "Java Developer",
         "programming_languages": ["Java"], "current_skills": [],
         "difficult_topics": [], "preparation_goals": [],
@@ -453,7 +443,6 @@ def test_assistant_prompt_uses_adaptive_context_and_snapshots_it(adaptive_env):
     assert "Use simple explanations" in prompt
     assert "Recommended practice difficulty: Easy" in prompt
     assert "SQL" in prompt
-    # Transparency: the session snapshot froze the guidance actually used.
     snapshot = env["sessions"].documents[0]["preferences_snapshot"]
     assert any("simple" in line.lower() for line in snapshot["adaptive_guidance"])
 
@@ -470,5 +459,4 @@ def test_assistant_without_data_has_no_adaptive_block(adaptive_env):
 
     assert response.status_code == 200
     assert "Adaptive guidance" not in env["stub"].prompts[0]
-    # Session snapshot stays exactly as before when no guidance applied.
     assert env["sessions"].documents[0]["preferences_snapshot"] == {"explanation_style": "simple"}

@@ -98,8 +98,6 @@ def submit_feedback(
     payload_dict["user_id"] = effective_user_id
     try:
         document = save_feedback(feedback_collection, payload_dict)
-        # Same single code path as manual refresh: replay all stored
-        # feedback -> recompute preferences -> rebuild memory summary.
         refresh_memory(feedback_collection, preferences_collection, memory_collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")

@@ -19,13 +19,12 @@ from datetime import datetime, timezone
 
 from app.services.memory_service import load_feedback_documents, preference_labels, topic_difficulty_signal
 
-# --- thresholds (documented in docs/API.md) -----------------------------------
-RECENT_ATTEMPTS_LIMIT = 20   # attempts loaded for analysis
-DIFFICULTY_WINDOW = 10       # most recent attempts used for difficulty
+RECENT_ATTEMPTS_LIMIT = 20
+DIFFICULTY_WINDOW = 10
 MIN_ATTEMPTS_FOR_DIFFICULTY = 3
-LOW_AVG_PERCENT = 50         # below -> easier + revision
-HIGH_AVG_PERCENT = 80        # at/above (with enough attempts) -> step up
-TREND_DELTA_PERCENT = 10     # half-vs-half difference for improving/declining
+LOW_AVG_PERCENT = 50
+HIGH_AVG_PERCENT = 80
+TREND_DELTA_PERCENT = 10
 
 LEVEL_ORDER = ["easy", "medium", "hard"]
 _PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
@@ -60,7 +59,6 @@ def load_recent_assessments(assessments_collection, user_id: str, limit: int = R
     return list(cursor)
 
 
-# --------------------------------------------------------------------- helpers
 
 def _percent_text(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.0f}%"
@@ -70,7 +68,6 @@ def _mode_level(difficulties: list[str]) -> str:
     counts = Counter(d for d in difficulties if d in LEVEL_ORDER)
     if not counts:
         return "medium"
-    # Most frequent level wins; ties break medium > easy > hard (documented).
     return max(counts, key=lambda level: (counts[level], LEVEL_ORDER.index(level) == 1, -LEVEL_ORDER.index(level)))
 
 
@@ -122,7 +119,6 @@ def _teaching_recommendations(flags: dict[str, bool], preferences_doc: dict | No
     return lines
 
 
-# ------------------------------------------------------------------ main rules
 
 def compute_recommendations(
     preferences_doc: dict | None,
@@ -136,7 +132,6 @@ def compute_recommendations(
     scored.sort(key=_timestamp)
     window = scored[-DIFFICULTY_WINDOW:]
 
-    # --- difficulty recommendation -------------------------------------------
     attempts_reviewed = len(window)
     level_attempts = _level_counts(window)
     average = (sum(score_percent(doc) for doc in window) / attempts_reviewed) if attempts_reviewed else None
@@ -184,14 +179,12 @@ def compute_recommendations(
         elif trend == "declining":
             reason += " Scores are trending down, so do not push to harder questions yet."
 
-    # --- teaching guidance + confirmed preferences ----------------------------
     flags = _confirmed_flags(preferences_doc, memory_doc)
     confirmed = preference_labels(preferences_doc)
     if not confirmed and memory_doc and memory_doc.get("confirmed_preferences"):
         confirmed = list(memory_doc["confirmed_preferences"])
     teaching = _teaching_recommendations(flags, preferences_doc)
 
-    # --- per-topic evidence ----------------------------------------------------
     topic_attempts: dict[str, list[dict]] = {}
     topic_display: dict[str, str] = {}
     for doc in scored:
@@ -243,7 +236,7 @@ def compute_recommendations(
             action = f"Practise more {topic} questions at the recommended difficulty."
             reason_text = f"Average {_percent_text(avg)} over {len(docs)} attempts needs consolidation.{extra}"
         else:
-            continue  # 70-79% or too little data: performing fine, no recommendation
+            continue
         recommendations.append({
             "topic": topic, "action": action, "reason": reason_text,
             "priority": priority, "evidence": evidence,
@@ -293,8 +286,6 @@ def build_recommendations_for_user(
     preferences_collection, memory_collection, assessments_collection, feedback_collection, user_id: str
 ) -> dict:
     """Load the student's real documents and compute recommendations."""
-    # NOTE: `is not None`, never truthiness — PyMongo Collection objects
-    # raise NotImplementedError on bool() (live-Atlas check caught this).
     preferences_doc = preferences_collection.find_one({"user_id": user_id}) if preferences_collection is not None else None
     memory_doc = memory_collection.find_one({"user_id": user_id}) if memory_collection is not None else None
     assessments = load_recent_assessments(assessments_collection, user_id) if assessments_collection is not None else []

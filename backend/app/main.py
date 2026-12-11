@@ -54,7 +54,6 @@ async def lifespan(app: FastAPI):
             app.state.database = database
             logger.info("Connected to MongoDB database '%s'.", mongo_manager.db_name)
         except DatabaseConnectionError as exc:
-            # Degraded, not fake: health endpoint will report "unavailable".
             app.state.database = None
             logger.warning("MongoDB unavailable at startup: %s", exc)
     else:
@@ -71,7 +70,6 @@ async def lifespan(app: FastAPI):
     logger.info("MongoDB client closed.")
 
 
-# FastAPI application: title/description/version appear in /docs and /redoc.
 app = FastAPI(
     title=APP_NAME,
     description=APP_DESCRIPTION,
@@ -79,9 +77,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS = Cross-Origin Resource Sharing. The React app (port 5173) and this
-# API (port 8000) are different origins, so browsers would block requests
-# unless we explicitly allow the frontend origins here.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
@@ -90,28 +85,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Attach route groups. Health routes live under /api (see health.py).
 app.include_router(health_router)
-# Phase 5: student onboarding/profile routes under /api/profile.
 app.include_router(profile_router)
-# Phase 15: OpenRouter connectivity test + status under /api/ai (backend only).
 app.include_router(ai_router)
-# Phase 7: first LangGraph agent turn under /api/agent/chat.
 app.include_router(agent_router)
-# Phase 8: personalized learning plans under /api/learning-plan.
 app.include_router(learning_plan_router)
-# Phase 9: personalized learning assistant chat under /api/assistant.
 app.include_router(assistant_router)
-# Phase 10: practice questions + evaluation under /api/practice.
 app.include_router(practice_router)
-# Phase 11: feedback collection + persistent memory.
 app.include_router(feedback_router)
-# Phase 12: adaptive learning recommendations.
 app.include_router(adaptive_router)
-# Phase 13: session history + Session 1 vs Session 5 comparison.
 app.include_router(sessions_router)
-# Authentication: register / login / me (all user-specific routes above
-# additionally require a verified bearer token via get_current_user).
 app.include_router(auth_router)
 
 

@@ -26,7 +26,6 @@ from datetime import datetime, timezone
 
 from app.services.adaptive_service import compute_recommendations, score_percent
 
-# Historical reconstruction loads at most this many of the newest attempts.
 ALL_ATTEMPTS_LIMIT = 500
 DIFFICULTY_SOURCE = "recomputed_from_attempts_up_to_session_end"
 
@@ -114,7 +113,6 @@ def build_session_detail(
     session_id = session_doc.get("session_id", "")
     snapshot = session_doc.get("preferences_snapshot") or {}
 
-    # --- feedback submitted during this session (linked by session_id) -----
     feedback_cursor = feedback_collection.find({"user_id": user_id, "session_id": session_id})
     feedback_cursor = feedback_cursor.sort("created_at", 1)
     feedback_docs = list(feedback_cursor)
@@ -132,7 +130,6 @@ def build_session_detail(
         } for d in feedback_docs],
     }
 
-    # --- attempts linked to this session -------------------------------------
     linked = [d for d in user_assessments if d.get("session_id") == session_id]
     percents = [p for p in (score_percent(d) for d in linked) if p is not None]
     assessments_summary = {
@@ -144,7 +141,6 @@ def build_session_detail(
         "difficulties": _distinct_in_order(d.get("difficulty") for d in linked),
     }
 
-    # --- messages in this session ---------------------------------------------
     message_cursor = messages_collection.find({"user_id": user_id, "session_id": session_id})
     message_count = len(list(message_cursor))
 

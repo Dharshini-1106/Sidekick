@@ -30,12 +30,8 @@ def _clean_str_list(value: list[str]) -> list[str]:
 class StudentProfileCreate(BaseModel):
     """Data sent by the onboarding form to POST /api/profile."""
 
-    # Development user id (no login/auth in this phase). Optional:
-    # when omitted the backend generates one. The React demo uses
-    # "dev-user-001" so the same demo student can be edited later.
     user_id: str | None = Field(default=None, max_length=100)
 
-    # Basic education details
     name: str = Field(min_length=1, max_length=100)
     college_name: str = Field(default="", max_length=150)
     degree_and_department: str = Field(default="", max_length=150)
@@ -43,14 +39,12 @@ class StudentProfileCreate(BaseModel):
     expected_graduation_year: int | None = Field(default=None, ge=2024, le=2035)
     cgpa: float | None = Field(default=None, ge=0, le=10)
 
-    # Placement preparation details
     target_role: str = Field(min_length=1, max_length=100)
     programming_languages: list[str] = Field(default_factory=list, max_length=20)
     current_skills: list[str] = Field(default_factory=list, max_length=30)
     difficult_topics: list[str] = Field(default_factory=list, max_length=30)
     preparation_goals: list[str] = Field(default_factory=list, max_length=30)
 
-    # Learning preferences
     explanation_style: ExplanationStyle = "simple"
     learning_method: LearningMethod = "examples"
     study_time_minutes: int = Field(default=60, ge=5, le=600)

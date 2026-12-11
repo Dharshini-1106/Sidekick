@@ -12,7 +12,6 @@ No long-term memory or feedback adaptation lives here (Phases 11-12).
 import uuid
 from datetime import datetime, timezone
 
-# How many recent messages of the SAME session are loaded as context.
 HISTORY_LIMIT = 6
 
 
@@ -24,7 +23,6 @@ def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# --------------------------------------------------------------------- topics
 
 def _canonical_topic(text: str) -> str:
     lowered = text.strip().lower()
@@ -85,7 +83,6 @@ def next_suggested_action(intent: str, topic: str) -> str:
     return f"Ask a specific question about {subject} when you are ready."
 
 
-# --------------------------------------------------------------------- prompt
 
 def _join(values, fallback="none provided") -> str:
     items = [str(v).strip() for v in (values or []) if str(v).strip()]
@@ -226,7 +223,6 @@ def validate_assistant_response(text: str) -> str:
     return cleaned
 
 
-# -------------------------------------------------------------------- storage
 
 def new_session_id() -> str:
     return uuid.uuid4().hex

@@ -20,7 +20,7 @@ class PlanPhase(BaseModel):
 
     phase_number: int = Field(ge=1, le=52)
     name: str = Field(min_length=1, max_length=120)
-    weeks: str = Field(min_length=1, max_length=60)  # e.g. "Week 1-2"
+    weeks: str = Field(min_length=1, max_length=60)
     objective: str = Field(min_length=1, max_length=500)
     topics: list[str] = Field(min_length=1, max_length=20)
     daily_tasks: list[str] = Field(min_length=1, max_length=20)
@@ -58,7 +58,6 @@ class UpdatePlanRequest(BaseModel):
 
     status: PlanStatus | None = None
     progress_status: ProgressStatus | None = None
-    # Providing a (different) duration regenerates the plan with the AI provider.
     duration_weeks: int | None = Field(default=None, ge=1, le=52)
 
 

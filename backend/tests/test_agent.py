@@ -34,7 +34,6 @@ def run_graph(message, stub):
     return graph.invoke(initial_state("test-user", message))
 
 
-# --------------------------------------------------------- graph structure
 
 def test_graph_initialization_has_all_nodes():
     graph = build_graph(StubAI())
@@ -48,7 +47,6 @@ def test_route_after_clarity_branches():
     assert route_after_clarity({"needs_clarification": False}) == "generate_response"
 
 
-# ------------------------------------------------------------ clear request
 
 def test_clear_request_generates_response():
     stub = StubAI()
@@ -61,7 +59,6 @@ def test_clear_request_generates_response():
     assert result["response"] == stub.text
     assert result["next_action"] == "responded"
     assert result["error"] == ""
-    # AI provider was called once, with the student message inside the prompt.
     assert len(stub.prompts) == 1
     assert "Java loops" in stub.prompts[0]
 
@@ -74,18 +71,17 @@ def test_understand_request_detects_intent_and_topic():
     assert update["missing_information"] == []
 
 
-# ---------------------------------------------------------- unclear request
 
 def test_unclear_request_asks_follow_up_without_calling_ai_provider():
     stub = StubAI()
     result = run_graph(UNCLEAR_MESSAGE, stub)
 
     assert result["needs_clarification"] is True
-    assert result["missing_information"]  # something was identified as missing
+    assert result["missing_information"]
     assert "could you tell me" in result["follow_up_question"].lower()
     assert result["response"] == result["follow_up_question"]
     assert result["next_action"] == "ask_follow_up"
-    assert stub.prompts == []  # AI provider was NOT called for an unclear request
+    assert stub.prompts == []
 
 
 def test_plan_request_without_goal_asks_follow_up():
@@ -95,7 +91,6 @@ def test_plan_request_without_goal_asks_follow_up():
     assert result["needs_clarification"] is True
 
 
-# -------------------------------------------------------------- AI provider errors
 
 def test_ai_not_configured_is_controlled_state():
     stub = StubAI(error=OpenRouterNotConfigured("no key"))
@@ -115,7 +110,6 @@ def test_ai_failure_is_controlled_state():
     assert result["next_action"] == "service_unavailable"
 
 
-# ---------------------------------------------------------------- API tests
 
 @pytest.fixture
 def stub_graph():
@@ -189,9 +183,9 @@ def test_api_ai_failure_returns_clean_502(stub_graph):
     [
         {"user_id": "test-user", "message": ""},
         {"user_id": "test-user", "message": "   "},
-        {"user_id": "test-user"},  # missing message
-        {"message": "hello"},  # missing user_id
-        {"user_id": "test-user", "message": "x" * 2001},  # too long
+        {"user_id": "test-user"},
+        {"message": "hello"},
+        {"user_id": "test-user", "message": "x" * 2001},
     ],
 )
 def test_api_invalid_input_returns_422(stub_graph, payload):

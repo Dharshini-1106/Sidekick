@@ -211,7 +211,6 @@ def submit(env, question_id, answer, user_id="test-user-001"):
     )
 
 
-# --------------------------------------------------------------- generation
 
 def test_generate_mcq_success_saved_and_answers_hidden(practice_env):
     env = practice_env
@@ -223,15 +222,12 @@ def test_generate_mcq_success_saved_and_answers_hidden(practice_env):
     assert first["difficulty"] == "medium" and first["question_type"] == "mcq"
     assert first["options"] == ["WHERE", "HAVING", "ORDER BY", "LIMIT"]
     assert first["marks"] == 2
-    # Security: no answers or explanations anywhere in the response.
     for q in questions:
         assert "correct_answer" not in q and "explanation" not in q
     assert "filters groups after GROUP BY" not in json.dumps(questions)
-    # Backend saved them WITH answers (backend-only):
     saved = env["questions"].documents
     assert len(saved) == 2 and saved[0]["correct_answer"] == "HAVING"
     assert "explanation" in saved[0]
-    # Prompt used real profile + plan facts:
     prompt = env["stub"].prompts[0]
     assert "Java Developer" in prompt and "SQL" in prompt and "2" in prompt
 
@@ -261,15 +257,15 @@ def test_generate_without_profile_still_works(practice_env):
     "bad_text",
     [
         "This is not JSON",
-        json.dumps({"questions": MCQ_QUESTIONS[:1]}),  # wrong count (asked 2)
+        json.dumps({"questions": MCQ_QUESTIONS[:1]}),
         json.dumps({"questions": [
             {**MCQ_QUESTIONS[0], "options": ["WHERE", "HAVING", "LIMIT"]},
             MCQ_QUESTIONS[1],
-        ]}),  # MCQ with only 3 options
+        ]}),
         json.dumps({"questions": [
             {**MCQ_QUESTIONS[0], "correct_answer": "GROUP BY"},
             MCQ_QUESTIONS[1],
-        ]}),  # correct answer not among options
+        ]}),
     ],
 )
 def test_generate_invalid_ai_output_502_saves_nothing(practice_env, bad_text):
@@ -305,7 +301,7 @@ def test_generate_database_unavailable_503(practice_env):
         assert generate(env).status_code == 503
     finally:
         app.dependency_overrides.pop(get_practice_generation_graph, None)
-    assert env["stub"].prompts == []  # AI provider never called
+    assert env["stub"].prompts == []
 
 
 @pytest.mark.parametrize(
@@ -315,7 +311,7 @@ def test_generate_database_unavailable_503(practice_env):
         {"user_id": "test-user-001", "topic": "SQL", "count": 6},
         {"user_id": "test-user-001", "topic": "SQL", "difficulty": "extreme"},
         {"user_id": "test-user-001", "topic": "   "},
-        {"topic": "SQL"},  # missing user_id
+        {"topic": "SQL"},
     ],
 )
 def test_generate_validation_422(practice_env, payload):
@@ -323,7 +319,6 @@ def test_generate_validation_422(practice_env, payload):
     assert practice_env["questions"].documents == []
 
 
-# ---------------------------------------------------------------- evaluation
 
 def test_submit_mcq_correct_full_marks_reveals_answer(practice_env):
     env = practice_env
@@ -335,7 +330,7 @@ def test_submit_mcq_correct_full_marks_reveals_answer(practice_env):
     assert data["is_correct"] is True
     assert data["marks_awarded"] == 2 and data["max_marks"] == 2
     assert data["correct_answer"] == "HAVING"
-    assert "GROUP BY" in data["explanation"]  # revealed only after submit
+    assert "GROUP BY" in data["explanation"]
     assert len(env["assessments"].documents) == 1
     assert env["assessments"].documents[0]["user_answer"] == "HAVING"
 
@@ -365,16 +360,16 @@ def test_submit_short_answer_evaluation_marks_computed(practice_env):
     env["stub"].text = json.dumps({"questions": [SHORT_QUESTION]})
     question = generate(env, qtype="short_answer", count=1).json()["questions"][0]
 
-    env["stub"].text = json.dumps(EVAL_JSON)  # AI provider judgement: 40%
+    env["stub"].text = json.dumps(EVAL_JSON)
     response = submit(env, question["question_id"], "An index makes searches faster.")
     assert response.status_code == 201
     data = response.json()
-    assert data["marks_awarded"] == 2.0  # 40% of 5, computed on backend
+    assert data["marks_awarded"] == 2.0
     assert data["max_marks"] == 5
-    assert data["is_correct"] is False  # below 60% pass threshold
+    assert data["is_correct"] is False
     assert data["key_concepts_covered"] == ["faster lookups"]
     assert "sorted keys pointing to rows" in data["missing_points"]
-    assert "book index" in data["correct_answer"]  # revealed after submit
+    assert "book index" in data["correct_answer"]
     assert len(env["assessments"].documents) == 1
 
 
@@ -406,16 +401,15 @@ def test_submit_other_users_question_404_isolated(practice_env):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"user_id": "test-user-001", "question_id": "x"},  # missing answer
+        {"user_id": "test-user-001", "question_id": "x"},
         {"user_id": "test-user-001", "question_id": "x", "answer": "   "},
-        {"user_id": "test-user-001", "answer": "hi"},  # missing question_id
+        {"user_id": "test-user-001", "answer": "hi"},
     ],
 )
 def test_submit_validation_422(practice_env, payload):
     assert client.post("/api/practice/submit", json=payload).status_code == 422
 
 
-# ------------------------------------------------------------------- history
 
 def test_history_returns_attempts_newest_first_and_empty(practice_env):
     env = practice_env
@@ -435,15 +429,13 @@ def test_history_returns_attempts_newest_first_and_empty(practice_env):
     assert response.status_code == 200
     data = response.json()
     assert data["total_attempts"] == 2
-    assert data["results"][0]["question_id"] == short["question_id"]  # newest first
+    assert data["results"][0]["question_id"] == short["question_id"]
     assert data["results"][0]["marks_awarded"] == 2.0
     assert data["results"][1]["is_correct"] is True
-    # History never leaks other users' attempts:
     other = client.get("/api/practice/other-user/history").json()
     assert other["total_attempts"] == 0
 
 
-# ------------------------------------------------- resubmission (by design)
 
 def test_resubmitting_same_question_creates_new_attempt(practice_env):
     """Intentional Phase 10 behaviour: there is NO idempotency guard.
@@ -456,18 +448,18 @@ def test_resubmitting_same_question_creates_new_attempt(practice_env):
     env = practice_env
     question = generate_mcq(env)[0]
 
-    first = submit(env, question["question_id"], "WHERE")  # wrong first try
-    second = submit(env, question["question_id"], "HAVING")  # retry, correct
+    first = submit(env, question["question_id"], "WHERE")
+    second = submit(env, question["question_id"], "HAVING")
 
     assert first.status_code == 201 and first.json()["is_correct"] is False
     assert second.status_code == 201 and second.json()["is_correct"] is True
     assert second.json()["marks_awarded"] == 2
 
     saved = env["assessments"].documents
-    assert len(saved) == 2  # two records, one per submission — no dedupe
+    assert len(saved) == 2
     assert [d["user_answer"] for d in saved] == ["WHERE", "HAVING"]
     assert all(d["question_id"] == question["question_id"] for d in saved)
 
     history = client.get("/api/practice/test-user-001/history").json()
     assert history["total_attempts"] == 2
-    assert history["results"][0]["submitted_answer"] == "HAVING"  # newest first
+    assert history["results"][0]["submitted_answer"] == "HAVING"

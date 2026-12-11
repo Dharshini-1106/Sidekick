@@ -8,11 +8,6 @@ import {
   setAuthToken,
 } from "../services/api.js";
 
-// Authentication state (final corrections round).
-// The backend JWT is the source of truth: `user` mirrors the server-side
-// account (from register/login responses and re-verified via /auth/me),
-// never invented sample identity. Logout clears both stores; expired
-// tokens are treated as logged out (and cleared).
 const AuthContext = createContext(null);
 const USER_KEY = "prepmate_user";
 
@@ -53,7 +48,6 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  // Re-verify a restored token against the server once on load.
   useEffect(() => {
     const stored = getAuthToken();
     if (!stored) return;
@@ -104,6 +98,7 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+
 }
 
 export function useAuth() {

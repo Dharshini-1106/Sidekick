@@ -88,7 +88,7 @@ def _run_plan_graph(graph, user_id: str, duration_weeks):
     }
     try:
         result = graph.invoke(state)
-    except Exception as exc:  # unexpected workflow failure: stay generic
+    except Exception as exc:
         logger.warning("Learning plan workflow failed (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=502,
@@ -144,7 +144,6 @@ def update_learning_plan(
 ):
     effective_user_id = require_matching_user(current_user, user_id)
     try:
-        # A new duration means regenerate (new draft plan via LangGraph).
         if payload.duration_weeks is not None:
             plan = _run_plan_graph(graph, effective_user_id, payload.duration_weeks)
         else:

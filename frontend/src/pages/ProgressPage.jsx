@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+
 import { Award, Brain, Target, TrendingUp } from "lucide-react";
+
 import StatCard from "../components/StatCard.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+
 import {
   getAdaptiveRecommendations,
   getFeedback,
@@ -10,12 +13,9 @@ import {
   getSessionHistory,
 } from "../services/api.js";
 
-// Progress (final corrections): every value is calculated in this page
-// from the logged-in student's REAL MongoDB records — practice attempts
-// (backend-verified marks), feedback count, session count and adaptive
-// weak topics. No hardcoded scores; empty states say so plainly.
 function percent(awarded, possible) {
   return possible > 0 ? Math.round((awarded / possible) * 100) : null;
+
 }
 
 export default function ProgressPage() {
@@ -80,17 +80,22 @@ export default function ProgressPage() {
       <div className="page-head">
         <h2>
           <TrendingUp size={24} aria-hidden /> Your Progress
+
         </h2>
+
         <p>
           Calculated from your real saved practice attempts, feedback and sessions in MongoDB.
           With no records yet, the values below honestly show zero — nothing is estimated.
         </p>
+
       </div>
 
       {error && (
         <div className="notice notice-error" role="alert" style={{ marginBottom: 16 }}>
           <p>{error}</p>
+
         </div>
+
       )}
 
       <div className="grid grid-stats">
@@ -125,72 +130,102 @@ export default function ProgressPage() {
       {loading ? (
         <section className="card" aria-label="Topic progress">
           <p style={{ color: "var(--muted)" }}>Calculating your progress from saved records…</p>
+
         </section>
+
       ) : topics.length === 0 ? (
         <section className="card" aria-label="Topic progress">
           <h3>No practice progress yet</h3>
+
           <p style={{ color: "var(--muted)", marginTop: 6 }}>
             You have no evaluated practice attempts, so there is no topic performance to show.
             Generate a practice set, submit your answers, and this page will break down your
             real score topic by topic.{" "}
             <Link to="/practice">Go to Practice</Link>
+
           </p>
+
         </section>
+
       ) : (
         <section className="card" aria-label="Topic progress">
           <h3>Performance by topic ({topics.length} topic(s) practised)</h3>
+
           <div className="table-wrap" style={{ marginTop: 10 }}>
             <table>
               <thead>
                 <tr>
                   <th>Topic</th>
+
                   <th>Attempts</th>
+
                   <th>Correct</th>
+
                   <th>Average score</th>
+
                 </tr>
+
               </thead>
+
               <tbody>
                 {topics.map((t) => (
                   <tr key={t.topic}>
                     <td><strong>{t.topic}</strong></td>
                     <td>{t.attempts}</td>
+
                     <td>{t.correct}</td>
+
                     <td>{percent(t.awarded, t.possible) ?? "—"}%</td>
+
                   </tr>
+
                 ))}
               </tbody>
+
             </table>
+
           </div>
+
         </section>
+
       )}
 
       <div style={{ height: 16 }} />
       <section className="card" aria-label="Focus areas">
         <h3>Focus areas</h3>
+
         {loading ? (
           <p style={{ color: "var(--muted)", marginTop: 6 }}>Loading…</p>
+
         ) : weakTopics.length > 0 ? (
           <>
             <p style={{ color: "var(--muted)", marginTop: 6 }}>
               Calculated by Adaptive Learning from your attempts and feedback
               {recommendedDifficulty ? ` — recommended difficulty: ${recommendedDifficulty}` : ""}:
             </p>
+
             <p style={{ marginTop: 10 }}>
               {weakTopics.map((topic) => (
                 <span key={topic} className="pill pill-amber" style={{ marginRight: 6 }}>
                   {topic}
                 </span>
+
               ))}
             </p>
+
           </>
+
         ) : (
           <p style={{ color: "var(--muted)", marginTop: 6 }}>
             No evidence-based weak topics yet. They appear here after at least 2 attempts on a
             topic scoring below 50%, or 2 feedback reports that a topic is difficult — PrepMate
             never guesses them.
           </p>
+
         )}
       </section>
+
     </main>
+
   );
 }

@@ -27,8 +27,6 @@ logger = logging.getLogger(__name__)
 
 TOKEN_ALGORITHM = "HS256"
 
-# A real bcrypt hash of a random throwaway value, used only to spend the
-# same comparison time for unknown emails during login (anti-enumeration).
 _DUMMY_HASH = bcrypt.hashpw(b"prepmate-not-a-real-password", bcrypt.gensalt()).decode()
 
 
@@ -99,7 +97,6 @@ def register_user(users_collection, name: str, email: str, password: str) -> dic
     try:
         users_collection.insert_one(document)
     except DuplicateKeyError as exc:
-        # Unique email index (production MongoDB) caught a race.
         raise EmailAlreadyExists("An account with this email already exists.") from exc
     return document
 
@@ -108,7 +105,7 @@ def authenticate_user(users_collection, email: str, password: str) -> dict | Non
     """Return the user document on valid credentials, else None (generic)."""
     document = users_collection.find_one({"email": normalize_email(email)})
     if document is None:
-        verify_password(password, _DUMMY_HASH)  # equalize timing
+        verify_password(password, _DUMMY_HASH)
         return None
     if not verify_password(password, document.get("password_hash", "")):
         return None

@@ -35,8 +35,6 @@ logger = logging.getLogger(__name__)
 APP_TITLE = "PrepMate AI"
 STATUS_TIMEOUT_SECONDS = 15.0
 
-# Provider-specific aliases (same classes the Gemini service raises), so
-# nodes/routes can catch the shared AINotConfigured/AIRequestError types.
 OpenRouterNotConfigured = AINotConfigured
 OpenRouterRequestError = AIRequestError
 
@@ -79,8 +77,6 @@ class OpenRouterService:
         timeout: float | None = None,
         transport: httpx.BaseTransport | None = None,
     ):
-        # None means "read from environment at call time" (tests can
-        # monkeypatch env vars; production reads backend/.env values).
         self._api_key = api_key
         self._model = model
         self._timeout = timeout
@@ -120,8 +116,6 @@ class OpenRouterService:
         api_key = self._resolve_api_key()
         model = self.model
         if not is_free_openrouter_model(model):
-            # Never fall back to a paid model — refuse and tell the
-            # operator (via logs/server config) to set a :free model.
             logger.warning("Configured OpenRouter model is not a free model; refusing to call it.")
             raise OpenRouterNotConfigured(
                 "Configured OpenRouter model is not a free model. "

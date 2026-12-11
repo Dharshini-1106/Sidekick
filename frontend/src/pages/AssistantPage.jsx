@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, RotateCcw, Send, User } from "lucide-react";
+
 import { useAuth } from "../context/AuthContext.jsx";
+
 import { sendAssistantMessage } from "../services/api.js";
+
 import FeedbackForm from "../components/FeedbackForm.jsx";
 import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
 import AdaptiveLearning from "../components/AdaptiveLearning.jsx";
-
-// Learning assistant (Phase 9): real chat with the backend.
-// The backend loads this student's saved profile + latest learning plan,
-// detects intent/topic, answers with the AI provider in their preferred style,
-// and saves the turn under a session id. Nothing here is faked:
-// errors are shown honestly and no sample AI replies are rendered.
 
 const suggestionTopics = [
   "Java loops",
@@ -51,7 +48,6 @@ export default function AssistantPage() {
   const [sessionId, setSessionId] = useState(() => newSessionId());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  // Phase 11: last detected topic (prefills feedback) + memory reload trigger
   const [lastTopic, setLastTopic] = useState("");
   const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
   const bottomRef = useRef(null);
@@ -69,7 +65,6 @@ export default function AssistantPage() {
     setSending(true);
     try {
       const reply = await sendAssistantMessage(userId, text, sessionId);
-      // The backend resolves/generates the session id; keep using it.
       if (reply.session_id) setSessionId(reply.session_id);
       if (reply.detected_topic) setLastTopic(reply.detected_topic);
       setMessages((prev) => [
@@ -116,18 +111,22 @@ export default function AssistantPage() {
       <div className="page-head">
         <h2>
           <Bot size={24} aria-hidden /> Learning Assistant
+
         </h2>
+
         <p>
           Ask PrepMate to teach concepts for your placement preparation. Answers adapt
           to your saved profile (goals, difficult topics, explanation style) and your
           latest learning plan, and every turn is saved to this session in MongoDB.
         </p>
+
       </div>
 
       <section className="card" aria-label="Assistant chat">
         <h3>
           Ask PrepMate{" "}
           <span className="pill pill-green">Live — AI via backend</span>
+
           <button
             type="button"
             className="btn btn-secondary"
@@ -137,6 +136,7 @@ export default function AssistantPage() {
           >
             <RotateCcw size={15} /> New conversation
           </button>
+
         </h3>
 
         <div className="chip-row" aria-label="Suggested topics">
@@ -150,6 +150,7 @@ export default function AssistantPage() {
             >
               {t}
             </button>
+
           ))}
         </div>
 
@@ -166,7 +167,9 @@ export default function AssistantPage() {
                 <strong style={{ fontSize: "0.78rem" }}>
                   {msg.role === "user" ? "You" : "PrepMate"}
                 </strong>
+
               </div>
+
               {msg.content}
               {msg.meta && (
                 <>
@@ -175,29 +178,39 @@ export default function AssistantPage() {
                       <span className="pill pill-blue">
                         {INTENT_LABELS[msg.meta.intent] || msg.meta.intent}
                       </span>
+
                     )}
                     {msg.meta.topic && (
                       <span className="pill pill-grey">Topic: {msg.meta.topic}</span>
+
                     )}
                     {msg.meta.style && (
                       <span className="pill pill-grey">Style: {msg.meta.style}</span>
+
                     )}
                     {msg.meta.planTopic && (
                       <span className="pill pill-green">In your plan: {msg.meta.planTopic}</span>
+
                     )}
                   </div>
+
                   {msg.meta.nextAction && (
                     <div className="chat-next-action">Next: {msg.meta.nextAction}</div>
+
                   )}
                 </>
+
               )}
             </div>
+
           ))}
           {sending && (
             <div className="chat-bubble bubble-assistant bubble-loading">
               PrepMate is thinking — loading your profile, plan and this session's
+
               earlier messages…
             </div>
+
           )}
           <div ref={bottomRef} />
         </div>
@@ -205,7 +218,9 @@ export default function AssistantPage() {
         {error && (
           <div className="notice notice-error" role="alert" style={{ marginBottom: 12 }}>
             <p>{error}</p>
+
           </div>
+
         )}
 
         <form
@@ -228,22 +243,27 @@ export default function AssistantPage() {
           <button type="submit" className="btn" disabled={sending || !input.trim()}>
             <Send size={16} /> {sending ? "Sending…" : "Send"}
           </button>
+
         </form>
+
         <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 10 }}>
           Logged in as <strong>{user?.name}</strong> ({user?.email}) · session{" "}
+
           <code>{sessionId.slice(0, 8)}…</code> · “New conversation” starts a fresh
+
           session without deleting saved history.
         </p>
+
         <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 4 }}>
           Live replies depend on the AI provider being reachable right now — a
           configured API key alone does not guarantee connectivity. If generation
           fails, you’ll see an honest error here and nothing is saved.
         </p>
+
       </section>
 
       <div style={{ height: 16 }} />
 
-      {/* Phase 11: rate explanations; feedback builds confirmed preferences */}
       <FeedbackForm
         title="Rate this explanation"
         categories={[{ value: "explanation", label: "Explanation" }]}
@@ -259,8 +279,8 @@ export default function AssistantPage() {
 
       <div style={{ height: 16 }} />
 
-      {/* Phase 12: what PrepMate adapted from your feedback + attempts */}
       <AdaptiveLearning refreshKey={memoryRefreshKey} />
     </main>
+
   );
 }

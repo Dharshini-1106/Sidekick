@@ -235,7 +235,6 @@ def test_history_same_session_loaded_and_isolated(assistant_env):
     assert STUB_ANSWER in prompt
     assert "SECRET-OTHER-SESSION" not in prompt
     assert "SECRET-OTHER-USER" not in prompt
-    # Same session reused, not duplicated:
     assert len([s for s in assistant_env["sessions"].documents if s["session_id"] == "s1"]) == 1
 
 
@@ -245,8 +244,7 @@ def test_unclear_question_asks_follow_up_without_ai(assistant_env):
 
     assert response.status_code == 200
     assert "could you tell me" in response.json()["response"].lower()
-    assert assistant_env["stub"].prompts == []  # AI provider never called
-    # The follow-up turn is still saved as a real conversation turn:
+    assert assistant_env["stub"].prompts == []
     assert [m["role"] for m in assistant_env["messages"].documents] == ["user", "assistant"]
 
 
@@ -295,10 +293,10 @@ def test_database_error_returns_503(assistant_env):
     "payload",
     [
         {},
-        {"user_id": "test-user-001"},  # missing message
-        {"user_id": "test-user-001", "message": "   "},  # blank message
-        {"user_id": "   ", "message": "hi"},  # blank user_id
-        {"user_id": "test-user-001", "message": "x" * 2001},  # too long
+        {"user_id": "test-user-001"},
+        {"user_id": "test-user-001", "message": "   "},
+        {"user_id": "   ", "message": "hi"},
+        {"user_id": "test-user-001", "message": "x" * 2001},
     ],
 )
 def test_validation_returns_422(assistant_env, payload):

@@ -28,7 +28,6 @@ from app.services.ai_exceptions import AINotConfigured, AIRequestError
 
 logger = logging.getLogger(__name__)
 
-# Provider-specific aliases (same classes as the OpenRouter service's).
 GeminiNotConfigured = AINotConfigured
 GeminiRequestError = AIRequestError
 
@@ -52,8 +51,6 @@ class GeminiService:
     api_key_env_var = "GEMINI_API_KEY"
 
     def __init__(self, api_key: str | None = None, model: str | None = None, client_factory=None):
-        # None means "read from environment at call time" (tests can
-        # monkeypatch env vars; production reads backend/.env values).
         self._api_key = api_key
         self._model = model
         self._client_factory = client_factory or _default_client_factory
@@ -81,7 +78,6 @@ class GeminiService:
         try:
             response = client.models.generate_content(model=self.model, contents=prompt)
         except Exception as exc:
-            # Log only the exception TYPE — provider messages are not forwarded.
             logger.warning("Gemini generate_content failed (%s).", type(exc).__name__)
             raise GeminiRequestError("The AI provider request failed. Please try again.") from exc
 
@@ -98,7 +94,7 @@ class GeminiService:
         (a retired model can still be listed). No generation is done.
         """
         model = self.model
-        free_model = "flash" in model.lower()  # Gemini free tier covers flash models
+        free_model = "flash" in model.lower()
         try:
             client = self._get_client()
         except GeminiNotConfigured:

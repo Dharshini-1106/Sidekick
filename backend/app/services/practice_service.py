@@ -27,7 +27,7 @@ from app.schemas.practice import (
 )
 
 HISTORY_LIMIT = 50
-SHORT_PASS_PERCENT = 60  # short answer counts as correct at >=60%
+SHORT_PASS_PERCENT = 60
 
 
 class InvalidGeneratedQuestions(Exception):
@@ -78,7 +78,6 @@ def _normalize(text: str) -> str:
     return " ".join((text or "").strip().lower().split())
 
 
-# ---------------------------------------------------------------- generation
 
 def _profile_block(profile: dict | None) -> str:
     if not profile:
@@ -228,7 +227,6 @@ def student_view(document: dict) -> dict:
     }
 
 
-# ---------------------------------------------------------------- evaluation
 
 def find_question(questions_collection, user_id: str, question_id: str) -> dict:
     """Load one question strictly scoped to its owner."""

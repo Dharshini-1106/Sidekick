@@ -41,7 +41,7 @@ def agent_chat(payload: ChatRequest, graph=Depends(get_agent_graph),
     state = initial_state(effective_user_id, payload.message)
     try:
         result = graph.invoke(state)
-    except Exception as exc:  # unexpected workflow failure: stay generic
+    except Exception as exc:
         logger.warning("Agent workflow failed (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=502,

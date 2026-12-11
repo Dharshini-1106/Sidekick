@@ -95,7 +95,6 @@ def parse_plan_content(raw_text: str) -> LearningPlanContent:
     """Parse + validate AI provider's JSON reply. Raises InvalidPlanOutput on any problem."""
     text = (raw_text or "").strip()
     if text.startswith("```"):
-        # Tolerate a markdown fence even though the prompt forbids it.
         text = text.strip("`")
         if text.lower().startswith("json"):
             text = text[4:].strip()
@@ -136,7 +135,6 @@ def generate_and_save_plan(profile_collection, plans_collection, ai_service, use
     document = {
         "plan_id": uuid.uuid4().hex,
         "user_id": user_id,
-        # Authoritative fields come from the profile, not from the AI text.
         "target_role": profile.get("target_role", ""),
         "daily_study_minutes": int(profile.get("study_time_minutes") or 60),
         "duration_weeks": duration,
@@ -144,7 +142,7 @@ def generate_and_save_plan(profile_collection, plans_collection, ai_service, use
         "overall_goal": content.overall_goal,
         "phases": [phase.model_dump() for phase in content.phases],
         "milestones": content.milestones,
-        "status": "draft",  # student approves via PUT before it counts as the plan
+        "status": "draft",
         "progress_status": "not_started",
         "created_at": now,
         "updated_at": now,

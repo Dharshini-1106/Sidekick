@@ -153,7 +153,6 @@ def login(payload: LoginRequest, users_collection=Depends(get_users_collection))
     try:
         document = authenticate_user(collection, payload.email, payload.password)
         if document is None:
-            # One generic message: never reveal whether the email exists.
             raise HTTPException(status_code=401, detail="Invalid email or password.")
         return _token_response(document)
     except HTTPException:
@@ -169,6 +168,5 @@ def login(payload: LoginRequest, users_collection=Depends(get_users_collection))
 @router.get("/me", response_model=AuthUserResponse, summary="Get the currently logged-in user")
 def read_me(current_user=Depends(get_current_user)):
     if current_user is None:
-        # Auth disabled (tests/dev): there is no token identity to report.
         raise HTTPException(status_code=401, detail="Not authenticated. Please log in.")
     return AuthUserResponse(**current_user)

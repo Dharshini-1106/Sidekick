@@ -18,8 +18,6 @@ routes (FastAPI runs them in a threadpool) — Motor (async) is not used.
 from pymongo import ASCENDING, MongoClient
 from pymongo.database import Database
 
-# The ten Phase 4 collections, in a sensible order. Purposes are
-# documented in docs/DATABASE.md.
 COLLECTIONS = [
     "users",
     "student_profiles",
@@ -33,11 +31,7 @@ COLLECTIONS = [
     "long_term_memory",
 ]
 
-# Indexes worth having from day one. An index is like a book's index:
-# it makes finding documents by those fields much faster.
-# Format: collection -> list of (keys, extra create_index options).
 COLLECTION_INDEXES: dict[str, list[tuple[dict, dict]]] = {
-    # One user_id per login identity / profile / preference / memory doc.
     "users": [
         ({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True}),
         ({"email": ASCENDING}, {"name": "idx_email", "unique": True}),
@@ -45,7 +39,6 @@ COLLECTION_INDEXES: dict[str, list[tuple[dict, dict]]] = {
     "student_profiles": [({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True})],
     "learning_preferences": [({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True})],
     "learning_plans": [({"user_id": ASCENDING}, {"name": "idx_user_id"})],
-    # Session 1 vs Session 5 lookups sort/filter by user + session number.
     "learning_sessions": [
         ({"user_id": ASCENDING, "session_number": ASCENDING}, {"name": "idx_user_session_number"})
     ],
@@ -97,13 +90,10 @@ class MongoDB:
     """Owns one PyMongo client + database handle. Testable via injection."""
 
     def __init__(self, client_factory=MongoClient):
-        # client_factory is injectable so tests can pass a fake client
-        # instead of touching a real Atlas cluster.
         self._client_factory = client_factory
         self.client = None
         self.database = None
         self.db_name: str | None = None
-        # One of: "not_configured", "connected", "unavailable", "disconnected"
         self.status = "not_configured"
 
     @property
@@ -114,7 +104,7 @@ class MongoDB:
         """Create a client, verify with ping, prepare structure. Raises DatabaseConnectionError."""
         try:
             client = self._client_factory(uri, serverSelectionTimeoutMS=5000)
-        except Exception as exc:  # bad URI type etc. — do not leak uri in our message
+        except Exception as exc:
             self.status = "unavailable"
             raise DatabaseConnectionError(
                 "Could not create MongoDB client. Check MONGODB_URI format."
@@ -123,7 +113,6 @@ class MongoDB:
         try:
             client.admin.command("ping")
         except Exception as exc:
-            # Common causes: wrong credentials, Atlas IP allowlist, no network.
             client.close()
             self.status = "unavailable"
             raise DatabaseConnectionError(
@@ -172,8 +161,6 @@ class MongoDB:
         self.status = "disconnected"
 
 
-# Single shared manager for the whole app. Created at import, but NOT
-# connected at import — FastAPI's lifespan connects it at startup.
 mongo_manager = MongoDB()
 
 

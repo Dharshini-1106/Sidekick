@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import { CheckCircle2, Info, Save, UserPlus } from "lucide-react";
+
 import { createProfile, getProfile, updateProfile } from "../services/api.js";
+
 import { useAuth } from "../context/AuthContext.jsx";
 
-// Phase 5 onboarding form.
-// - On open it asks the backend for the demo student's profile.
-//   Found -> the form is in EDIT mode (PUT). HTTP 404 -> CREATE mode (POST).
-// - Nothing is considered saved until the backend replies successfully.
 const LANGUAGE_OPTIONS = ["Java", "Python", "C", "C++", "JavaScript", "SQL"];
 const DIFFICULTY_OPTIONS = [
   "DSA",
@@ -94,7 +93,7 @@ export default function OnboardingPage() {
       } catch (err) {
         if (cancelled) return;
         if (err.status === 404) {
-          setIsEditing(false); // no profile yet -> create mode, prefilled with account name
+          setIsEditing(false); 
           setForm((prev) => ({ ...prev, name: prev.name || user?.name || "" }));
         } else {
           setIsEditing(false);
@@ -173,7 +172,6 @@ export default function OnboardingPage() {
         state: { profileSaved: isEditing ? "updated" : "created" },
       });
     } catch (err) {
-      // Real backend error (validation, duplicate, DB down) — show it, save nothing locally.
       setError(err.message || "Saving failed. Please try again.");
     } finally {
       setSaving(false);
@@ -187,86 +185,114 @@ export default function OnboardingPage() {
       <div className="page-head">
         <h2>
           <UserPlus size={24} aria-hidden /> Student Onboarding
+
         </h2>
+
         <p>
           {isEditing
             ? "Your saved profile was loaded from MongoDB — edit any field and save to update it."
             : "Tell PrepMate about your studies and placement goals. Your answers are saved to your account in MongoDB."}{" "}
           You are logged in as <strong>{user?.name}</strong> ({user?.email}).
+
         </p>
+
       </div>
 
       {loadWarning && (
         <div className="notice" role="alert" style={{ marginBottom: 16 }}>
           <Info size={19} />
           <p>{loadWarning}</p>
+
         </div>
+
       )}
       {error && (
         <div className="notice notice-error" role="alert" style={{ marginBottom: 16 }}>
           <Info size={19} />
           <p>{error}</p>
+
         </div>
+
       )}
 
       <form className="card form-card" onSubmit={handleSubmit} noValidate>
         <h3>Basic education details</h3>
+
         <div className="form-grid">
           <label className="field">
             Student name *
             <input value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="Your full name" required />
           </label>
+
           <label className="field">
             College name
             <input value={form.college_name} onChange={(e) => updateField("college_name", e.target.value)} placeholder="Your college" />
           </label>
+
           <label className="field">
             Degree and department
             <input value={form.degree_and_department} onChange={(e) => updateField("degree_and_department", e.target.value)} placeholder="e.g. B.Tech – Computer Science" />
           </label>
+
           <label className="field">
             Current semester
             <select value={form.current_semester} onChange={(e) => updateField("current_semester", e.target.value)}>
               <option value="">Select semester</option>
+
               {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n}</option>
+
               ))}
             </select>
+
           </label>
+
           <label className="field">
             Expected graduation year
             <select value={form.expected_graduation_year} onChange={(e) => updateField("expected_graduation_year", e.target.value)}>
               <option value="">Select year</option>
+
               {graduationYears.map((y) => (
                 <option key={y} value={y}>{y}</option>
+
               ))}
             </select>
+
           </label>
+
           <label className="field">
             Current CGPA (0–10)
             <input type="number" step="0.01" min="0" max="10" value={form.cgpa} onChange={(e) => updateField("cgpa", e.target.value)} placeholder="e.g. 8.25" />
           </label>
+
         </div>
 
         <h3 className="form-section-title">Placement preparation details</h3>
+
         <div className="form-grid">
           <label className="field">
             Target role *
             <select value={form.target_role} onChange={(e) => updateField("target_role", e.target.value)} required>
               <option value="">Select target role</option>
+
               {ROLE_OPTIONS.map((role) => (
                 <option key={role} value={role}>{role}</option>
+
               ))}
             </select>
+
           </label>
+
           <label className="field">
             Current technical skills (comma-separated)
             <input value={form.current_skills_text} onChange={(e) => updateField("current_skills_text", e.target.value)} placeholder="e.g. HTML, basic Java loops" />
           </label>
+
         </div>
 
         <fieldset className="field-group">
           <legend>Programming languages known</legend>
+
           <div className="checkbox-row">
             {LANGUAGE_OPTIONS.map((lang) => (
               <label key={lang} className="check-chip">
@@ -277,12 +303,15 @@ export default function OnboardingPage() {
                 />
                 {lang}
               </label>
+
             ))}
           </div>
+
         </fieldset>
 
         <fieldset className="field-group">
           <legend>Topics you find difficult</legend>
+
           <div className="checkbox-row">
             {DIFFICULTY_OPTIONS.map((topic) => (
               <label key={topic} className="check-chip">
@@ -293,8 +322,10 @@ export default function OnboardingPage() {
                 />
                 {topic}
               </label>
+
             ))}
           </div>
+
         </fieldset>
 
         <label className="field">
@@ -308,9 +339,11 @@ export default function OnboardingPage() {
         </label>
 
         <h3 className="form-section-title">Learning preferences</h3>
+
         <div className="form-grid">
           <fieldset className="field-group">
             <legend>Preferred explanation style</legend>
+
             {[
               ["simple", "Simple — short and easy"],
               ["detailed", "Detailed — full explanation"],
@@ -320,11 +353,13 @@ export default function OnboardingPage() {
                 <input type="radio" name="explanation_style" checked={form.explanation_style === value} onChange={() => updateField("explanation_style", value)} />
                 {label}
               </label>
+
             ))}
           </fieldset>
 
           <fieldset className="field-group">
             <legend>Preferred learning method</legend>
+
             {[
               ["examples", "Examples first"],
               ["coding", "Coding practice"],
@@ -334,6 +369,7 @@ export default function OnboardingPage() {
                 <input type="radio" name="learning_method" checked={form.learning_method === value} onChange={() => updateField("learning_method", value)} />
                 {label}
               </label>
+
             ))}
           </fieldset>
 
@@ -341,12 +377,19 @@ export default function OnboardingPage() {
             Available study time per day
             <select value={form.study_time_minutes} onChange={(e) => updateField("study_time_minutes", Number(e.target.value))}>
               <option value={30}>30 minutes</option>
+
               <option value={60}>1 hour</option>
+
               <option value={90}>1.5 hours</option>
+
               <option value={120}>2 hours</option>
+
               <option value={180}>3 hours</option>
+
             </select>
+
           </label>
+
         </div>
 
         <div className="form-actions">
@@ -354,13 +397,19 @@ export default function OnboardingPage() {
             <Save size={16} />
             {saving ? "Saving…" : loadingProfile ? "Loading your profile…" : isEditing ? "Update Profile" : "Save Profile"}
           </button>
+
           {isEditing && (
             <span className="pill pill-green">
               <CheckCircle2 size={13} aria-hidden /> Saved profile loaded — editing existing record
+
             </span>
+
           )}
         </div>
+
       </form>
+
     </main>
+
   );
 }

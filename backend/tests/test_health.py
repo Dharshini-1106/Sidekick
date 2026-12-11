@@ -30,8 +30,6 @@ def test_health_endpoint_returns_200():
 
 
 def test_health_endpoint_returns_correct_fields():
-    # Phase 4 added a "database" field. Its honest value depends on
-    # whether MONGODB_URI is configured in the test environment.
     response = client.get("/api/health")
 
     data = response.json()
@@ -45,7 +43,6 @@ def test_health_endpoint_returns_correct_fields():
     assert isinstance(data["ai_model"], str) and data["ai_model"]
     if data["ai_provider"] == "openrouter":
         assert data["ai_model"].endswith(":free")
-    # conftest disables auth for the feature suites (AUTH_REQUIRED=false).
     assert data["auth_required"] is False
     assert data["database"] in {"connected", "not_configured", "unavailable", "disconnected"}
     if data["database"] == "connected":
@@ -62,8 +59,6 @@ def test_cors_origins_include_frontend_dev_origins():
 
 
 def test_cors_header_allows_localhost_frontend():
-    # A browser from the React dev server sends an Origin header.
-    # FastAPI's CORS middleware must answer with that same origin allowed.
     response = client.get(
         "/api/health",
         headers={"Origin": "http://localhost:5173"},

@@ -83,7 +83,7 @@ def chat_with_assistant(payload: AssistantChatRequest, graph=Depends(get_assista
     }
     try:
         result = graph.invoke(state)
-    except Exception as exc:  # unexpected workflow failure: stay generic
+    except Exception as exc:
         logger.warning("Assistant workflow failed (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=502,

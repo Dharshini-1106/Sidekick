@@ -173,7 +173,6 @@ def get_memory(user_id=USER):
     return client.get(f"/api/memory/{user_id}").json()
 
 
-# ------------------------------------------------------------- submission
 
 def test_submit_valid_feedback_saved_and_returned(memory_env):
     response = submit_feedback(memory_env, rating=4, comment="Clear intro.", topic="SQL")
@@ -192,8 +191,8 @@ def test_submit_valid_feedback_saved_and_returned(memory_env):
     [
         {"user_id": USER, "category": "explanation", "rating": 0},
         {"user_id": USER, "category": "explanation", "rating": 6},
-        {"user_id": USER, "category": "explanation"},  # missing rating
-        {"user_id": USER, "rating": 4},  # missing category
+        {"user_id": USER, "category": "explanation"},
+        {"user_id": USER, "rating": 4},
         {"user_id": "   ", "category": "explanation", "rating": 4},
         {"user_id": USER, "category": "unknown_thing", "rating": 4},
     ],
@@ -217,7 +216,6 @@ def test_feedback_retrieval_newest_first_with_limit(memory_env):
     assert client.get(f"/api/feedback/{USER}?limit=0").status_code == 422
 
 
-# ------------------------------------------------------- preference rules
 
 def test_preference_confirmed_after_two_supporting_signals(memory_env):
     for _ in range(2):
@@ -226,24 +224,24 @@ def test_preference_confirmed_after_two_supporting_signals(memory_env):
     memory = get_memory()
     assert memory["has_memory"] is True
     assert "Prefers simple explanations" in memory["confirmed_preferences"]
-    assert "SQL" in memory["difficult_topics"]  # two low-rating topic signals
+    assert "SQL" in memory["difficult_topics"]
 
     prefs = memory_env["preferences"].documents[0]
     assert prefs["prefers_simple_explanations"] is True
     assert prefs["evidence"]["simple"]["support"] == 2
-    assert len(prefs["evidence"]["simple"]["feedback_ids"]) == 2  # source preserved
+    assert len(prefs["evidence"]["simple"]["feedback_ids"]) == 2
 
 
 def test_ambiguous_feedback_confirms_nothing(memory_env):
     submit_feedback(memory_env, rating=3, comment="It was okay.", topic="Java")
-    submit_feedback(memory_env, rating=1, comment="bad", topic="Java")  # single low rating
+    submit_feedback(memory_env, rating=1, comment="bad", topic="Java")
 
     memory = get_memory()
     assert memory["confirmed_preferences"] == []
-    assert memory["difficult_topics"] == []  # only ONE Java-difficulty signal
+    assert memory["difficult_topics"] == []
     prefs = memory_env["preferences"].documents[0]
     assert prefs["prefers_simple_explanations"] is False
-    assert prefs["evidence"]["simple"]["support"] == 0  # low rating alone != signal
+    assert prefs["evidence"]["simple"]["support"] == 0
 
 
 def test_contradictory_feedback_updates_preference(memory_env):
@@ -255,7 +253,7 @@ def test_contradictory_feedback_updates_preference(memory_env):
         submit_feedback(memory_env, rating=5, comment="Please give a detailed explanation, this is too short.")
 
     prefs = memory_env["preferences"].documents[0]
-    assert prefs["prefers_simple_explanations"] is False  # support 2 vs oppose 2
+    assert prefs["prefers_simple_explanations"] is False
     assert prefs["prefers_shorter_explanations"] is False
     assert "Prefers simple explanations" not in get_memory()["confirmed_preferences"]
 
@@ -278,7 +276,6 @@ def test_practice_difficulty_observations_recorded(memory_env):
     assert "too_hard ×2" in get_memory()["summary"]
 
 
-# ------------------------------------------------------------------- memory
 
 def test_memory_empty_before_any_feedback(memory_env):
     assert get_memory("ghost") == {
@@ -345,7 +342,7 @@ def test_memory_isolation_between_users(memory_env):
 
     client.post("/api/memory/other-user/refresh")
     assert get_memory("other-user")["feedback_count"] == 0
-    assert get_memory()["feedback_count"] == 2  # A untouched by B's refresh
+    assert get_memory()["feedback_count"] == 2
 
 
 def test_database_failure_returns_503(memory_env):
@@ -357,7 +354,6 @@ def test_database_failure_returns_503(memory_env):
         app.dependency_overrides.pop(get_feedback_collection, None)
 
 
-# --------------------------------------------------------- assistant context
 
 PROFILE = {
     "user_id": USER, "target_role": "Java Developer",
@@ -423,4 +419,4 @@ def test_assistant_continues_without_memory(memory_env):
         app.dependency_overrides.pop(get_assistant_graph, None)
 
     assert response.status_code == 200
-    assert "Student feedback memory" not in env["stub"].prompts[0]  # nothing invented
+    assert "Student feedback memory" not in env["stub"].prompts[0]

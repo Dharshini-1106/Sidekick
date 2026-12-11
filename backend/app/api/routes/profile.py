@@ -43,7 +43,6 @@ def get_student_profiles_collection():
 
 
 def _database_unavailable() -> HTTPException:
-    # Generic message only — internal details stay in server logs.
     return HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
 
 
@@ -58,7 +57,6 @@ def create_student_profile(
     collection=Depends(get_student_profiles_collection),
     current_user=Depends(get_current_user),
 ):
-    # Auth on: profile is bound to the token user (supplied id must match).
     effective_user_id = require_matching_user(current_user, payload.user_id)
     if effective_user_id:
         payload.user_id = effective_user_id

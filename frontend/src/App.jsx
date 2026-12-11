@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+
 import Layout from "./components/Layout.jsx";
 import AssistantPage from "./pages/AssistantPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
@@ -12,10 +13,6 @@ import RegisterPage from "./pages/RegisterPage.jsx";
 import SessionHistoryPage from "./pages/SessionHistoryPage.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 
-// "/" and "/login" + "/register" are public. Every app page lives behind
-// ProtectedRoute: without a valid session the student is sent to login
-// (and returned to the intended page is not stored — dashboard is the
-// post-login home). Unknown URLs redirect to the landing page.
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -36,7 +33,9 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Layout />
+
             </ProtectedRoute>
+
           }
         >
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -47,8 +46,11 @@ export default function App() {
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/history" element={<SessionHistoryPage />} />
         </Route>
+
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+
     </AuthProvider>
+
   );
 }

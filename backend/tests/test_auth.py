@@ -174,7 +174,6 @@ def test_cross_user_access_forbidden(auth_env):
     response = client.get(f"/api/profile/{user_b_id}", headers=auth_header(token_a))
     assert response.status_code == 403
 
-    # Own id is allowed through the auth layer (404 = no profile yet, not 401/403).
     user_a_id = auth_env["users"].documents[0]["user_id"]
     own = client.get(f"/api/profile/{user_a_id}", headers=auth_header(token_a))
     assert own.status_code == 404

@@ -27,7 +27,6 @@ from app.services.openrouter_service import OpenRouterService
 FAKE_KEY = "fake-test-key-not-a-real-secret"
 
 
-# ------------------------------------------------------------ fake SDK client
 
 class FakeResponse:
     def __init__(self, text):
@@ -71,7 +70,6 @@ def make_service(models=None, **kwargs):
     return service, models, seen_keys
 
 
-# --------------------------------------------------------------- config tests
 
 def test_gemini_config_defaults(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
@@ -79,7 +77,6 @@ def test_gemini_config_defaults(monkeypatch):
 
     assert is_gemini_configured() is False
     assert get_gemini_model() == DEFAULT_GEMINI_MODEL
-    # gemini-2.5-flash is retired for new users (404) — default must differ
     assert DEFAULT_GEMINI_MODEL == "gemini-3.5-flash-lite"
 
 
@@ -95,7 +92,7 @@ def test_ai_provider_selection(monkeypatch):
     monkeypatch.setenv("AI_PROVIDER", "openrouter")
     assert get_ai_provider() == "openrouter"
     monkeypatch.setenv("AI_PROVIDER", "something-else")
-    assert get_ai_provider() == "openrouter"  # safe default, never paid Gemini
+    assert get_ai_provider() == "openrouter"
     monkeypatch.delenv("AI_PROVIDER", raising=False)
     assert get_ai_provider() == "openrouter"
 
@@ -114,7 +111,6 @@ def test_ai_service_factory_selects_provider(monkeypatch):
     assert service.api_key_env_var == "OPENROUTER_API_KEY"
 
 
-# -------------------------------------------------------------- service tests
 
 def test_generate_success_returns_text_and_uses_model():
     service, models, seen_keys = make_service(api_key=FAKE_KEY, model="test-model-1")
@@ -138,7 +134,7 @@ def test_generate_without_key_raises_not_configured(monkeypatch):
 
     with pytest.raises(GeminiNotConfigured):
         service.generate("hello")
-    assert factory_calls == []  # client was never even created
+    assert factory_calls == []
 
 
 def test_generate_api_error_is_wrapped_without_leaking_key():
@@ -170,7 +166,6 @@ def test_client_factory_failure_is_wrapped_without_leaking_key():
     assert FAKE_KEY not in str(excinfo.value)
 
 
-# --------------------------------------------------------------- status tests
 
 def test_check_status_reachable_when_model_listed():
     service, _, _ = make_service(

@@ -24,37 +24,23 @@ APP_DESCRIPTION = (
 )
 APP_VERSION = "1.0.0"
 
-# The React dev server normally runs on port 5173. Browsers treat
-# "localhost" and "127.0.0.1" as different origins, so allow both.
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
 
-# Placeholder shipped in .env.example. Treated as "not configured yet"
-# so a fresh clone never tries to connect with example text.
 MONGODB_URI_PLACEHOLDER = "your_mongodb_connection_string"
 DEFAULT_MONGODB_DB_NAME = "prepmate_db"
 
-# OpenRouter placeholders/defaults (Phase 15). The placeholder value from
-# .env.example counts as "not configured", exactly like MongoDB above.
-# Only FREE models are ever used: the default is a verified `:free` model
-# from the OpenRouter models list, and non-free models are rejected in
-# code (see is_free_openrouter_model) — never fall back to a paid model.
 OPENROUTER_API_KEY_PLACEHOLDER = "your_openrouter_api_key_here"
 DEFAULT_OPENROUTER_MODEL = "google/gemma-4-31b-it:free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_TIMEOUT_SECONDS = 60.0
 
-# Gemini (alternative provider, selected with AI_PROVIDER=gemini).
-# NOTE: gemini-2.5-flash / gemini-2.0-flash were retired for new users
-# (generation returns 404) — the default below is a currently-available
-# model verified live against the Gemini API.
 GEMINI_API_KEY_PLACEHOLDER = "your_gemini_api_key_here"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GEMINI_TIMEOUT_MS = 60_000
 
-# backend/ folder = parent of app/ (this file is app/core/config.py).
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
 
@@ -65,7 +51,6 @@ def _load_local_env_files() -> None:
     load_dotenv(REPO_ROOT / ".env", override=False)
 
 
-# Load once at import. This does NOT connect to MongoDB — it only reads files.
 _load_local_env_files()
 
 
@@ -84,8 +69,6 @@ def get_cors_origins() -> list[str]:
 
 def get_mongodb_uri() -> str:
     """Return the MongoDB connection string from the environment (may be '')."""
-    # Re-check local files values already loaded into os.environ at import.
-    # Reading os.getenv each call keeps tests (monkeypatch.setenv) simple.
     return os.getenv("MONGODB_URI", "").strip()
 
 
@@ -138,7 +121,6 @@ def is_free_openrouter_model(model: str | None = None) -> bool:
     return value.endswith(":free")
 
 
-# ------------------------------------------------------- Gemini + provider switch
 
 def get_ai_provider() -> str:
     """Return the active AI provider: "gemini" or "openrouter" (default).
@@ -174,10 +156,9 @@ def is_gemini_configured(api_key: str | None = None) -> bool:
     return bool(value) and value != GEMINI_API_KEY_PLACEHOLDER
 
 
-# --------------------------------------------------------------------- auth
 
 AUTH_SECRET_PLACEHOLDER = "change-me-to-a-long-random-secret"
-DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 1440  # 24 hours
+DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 1440
 
 
 def get_auth_secret() -> str:

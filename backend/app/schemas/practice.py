@@ -14,8 +14,6 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
-# Phase 12: students may also ask PrepMate to pick adaptively from their
-# real attempt history; manual levels always override the recommendation.
 RequestDifficulty = Literal["easy", "medium", "hard", "adaptive"]
 QuestionType = Literal["mcq", "short_answer"]
 
@@ -30,15 +28,11 @@ def _trim(value):
     return value
 
 
-# --------------------------------------------------------------------- requests
 
 class GeneratePracticeRequest(BaseModel):
     """Input for POST /api/practice/generate."""
 
     user_id: str = Field(min_length=1, max_length=100)
-    # Optional: link generated questions (and their future assessments) to
-    # one of the student's real sessions. Null/blank = unlinked (previous
-    # behaviour); never inferred or fabricated.
     session_id: str | None = Field(default=None, max_length=100)
     topic: str = Field(min_length=1, max_length=100)
     difficulty: RequestDifficulty = "medium"
@@ -68,7 +62,6 @@ class SubmitPracticeAnswerRequest(BaseModel):
         return _trim(value)
 
 
-# --------------------------------------------------------------------- responses
 
 class StudentQuestion(BaseModel):
     """One question as the student is allowed to see it (before submitting)."""
@@ -78,18 +71,17 @@ class StudentQuestion(BaseModel):
     difficulty: str
     question_type: str
     question: str
-    options: list[str] = []  # MCQ only; empty for short-answer
+    options: list[str] = []
     marks: float
 
 
 class GeneratePracticeResponse(BaseModel):
     user_id: str
     topic: str
-    difficulty: str  # resolved level actually used for generation
+    difficulty: str
     question_type: str
     questions: list[StudentQuestion]
-    # Phase 12 transparency: how the difficulty was chosen and why.
-    difficulty_selection: str = "manual"  # "manual" | "adaptive"
+    difficulty_selection: str = "manual"
     difficulty_reason: str = ""
 
 
@@ -130,7 +122,6 @@ class PracticeHistoryResponse(BaseModel):
     results: list[PracticeHistoryItem]
 
 
-# ------------------------------------------------- internal AI provider payloads
 
 class GeneratedQuestion(BaseModel):
     """One question inside AI provider's JSON reply (backend-only fields included)."""

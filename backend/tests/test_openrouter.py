@@ -32,7 +32,6 @@ FAKE_KEY = "fake-test-key-not-a-real-secret"
 FREE_MODEL = "test/test-model:free"
 
 
-# --------------------------------------------------------------- fake transport
 
 def make_service(handler, **kwargs):
     kwargs.setdefault("api_key", FAKE_KEY)
@@ -58,7 +57,6 @@ def status_handler(status, body=None):
     return handler
 
 
-# ------------------------------------------------------------------ config tests
 
 def test_openrouter_config_defaults(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
@@ -66,7 +64,7 @@ def test_openrouter_config_defaults(monkeypatch):
 
     assert is_openrouter_configured() is False
     assert get_openrouter_model() == DEFAULT_OPENROUTER_MODEL
-    assert is_free_openrouter_model() is True  # default must be a free model
+    assert is_free_openrouter_model() is True
 
 
 def test_openrouter_placeholder_is_not_configured():
@@ -81,7 +79,6 @@ def test_free_model_check():
     assert is_free_openrouter_model("openai/gpt-4o-mini") is False
 
 
-# ----------------------------------------------------------------- service tests
 
 def test_generate_success_returns_text_and_sends_free_model_request():
     captured = []
@@ -117,7 +114,7 @@ def test_generate_paid_model_is_refused_without_calling():
 
     with pytest.raises(OpenRouterNotConfigured):
         service.generate("hello")
-    assert captured == []  # never falls back to (or calls) a paid model
+    assert captured == []
 
 
 @pytest.mark.parametrize("status", [401, 403, 402, 429, 500, 503])
@@ -141,7 +138,7 @@ def test_generate_timeout_is_wrapped():
 
     with pytest.raises(OpenRouterRequestError) as excinfo:
         service.generate("hello")
-    assert "999" not in str(excinfo.value)  # provider detail not forwarded
+    assert "999" not in str(excinfo.value)
     assert "secret-host" not in str(excinfo.value)
 
 
@@ -197,7 +194,6 @@ def test_generate_content_parts_are_joined():
     assert service.generate("hello") == "Hello world"
 
 
-# --------------------------------------------------------------- status probe tests
 
 def models_handler(model_ids):
     def handler(request: httpx.Request) -> httpx.Response:
@@ -220,7 +216,7 @@ def test_check_status_unreachable_when_model_absent():
 
     status = service.check_status()
     assert status["configured"] is True
-    assert status["reachable"] is False  # key presence alone is not connectivity
+    assert status["reachable"] is False
 
 
 def test_check_status_not_configured_makes_no_call(monkeypatch):
@@ -252,7 +248,6 @@ def test_check_status_provider_down_is_unreachable_not_an_exception():
     assert service.check_status()["reachable"] is False
 
 
-# --------------------------------------------------------------- endpoint tests
 
 class StubService:
     provider = "openrouter"
@@ -298,7 +293,7 @@ def test_endpoint_missing_key_returns_clean_503(stub_ai):
     response = client.post("/api/ai/generate", json={"prompt": "hello"})
 
     assert response.status_code == 503
-    assert "OPENROUTER_API_KEY" in response.json()["detail"]  # generic guidance, not a value
+    assert "OPENROUTER_API_KEY" in response.json()["detail"]
     assert FAKE_KEY not in response.text
 
 
@@ -308,7 +303,7 @@ def test_endpoint_provider_error_returns_clean_502(stub_ai):
     response = client.post("/api/ai/generate", json={"prompt": "hello"})
 
     assert response.status_code == 502
-    assert "provider failed" not in response.text  # internal text not forwarded
+    assert "provider failed" not in response.text
 
 
 def test_status_endpoint_returns_honest_fields_without_secrets(stub_ai):

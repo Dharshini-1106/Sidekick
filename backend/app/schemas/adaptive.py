@@ -15,25 +15,25 @@ class TopicRecommendationEvidence(BaseModel):
     average_percent: float | None = None
     incorrect_attempts: int = 0
     feedback_reports: int = 0
-    source: str = ""  # "assessments" | "feedback" | "assessments+feedback"
+    source: str = ""
 
 
 class TopicRecommendation(BaseModel):
     topic: str
     action: str
     reason: str
-    priority: str  # "high" | "medium" | "low"
+    priority: str
     evidence: TopicRecommendationEvidence
 
 
 class AdaptiveRecommendationsResponse(BaseModel):
     user_id: str
     sufficient_data: bool = False
-    recommended_difficulty: str | None = None  # "easy"|"medium"|"hard"
+    recommended_difficulty: str | None = None
     difficulty_reason: str = ""
     attempts_reviewed: int = 0
     average_score_percent: float | None = None
-    score_trend: str = "insufficient"  # insufficient|improving|declining|steady
+    score_trend: str = "insufficient"
     level_attempts: dict[str, int] = Field(default_factory=dict)
     confirmed_preferences: list[str] = []
     teaching_recommendations: list[str] = []

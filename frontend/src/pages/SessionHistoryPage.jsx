@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { History, RefreshCw } from "lucide-react";
+
 import { useAuth } from "../context/AuthContext.jsx";
+
 import {
   compareSessions,
   getSessionDetail,
   getSessionHistory,
 } from "../services/api.js";
 
-// Session history + Session 1 vs Session 5 comparison (Phase 13).
-// Everything shown comes from the student's real stored documents.
-// Missing evidence is labelled "Unavailable" — no sample rows, no
-// invented scores, no claimed improvement percentages.
 const DIFFICULTY_PILLS = { easy: "pill-blue", medium: "pill-amber", hard: "pill-green" };
 
 function capitalize(text) {
@@ -135,32 +133,42 @@ export default function SessionHistoryPage() {
       <div className="page-head">
         <h2>
           <History size={24} aria-hidden /> Session History
+
         </h2>
+
         <p>
           Your real saved sessions, shown in order, with the feedback and practice linked to each
           one. Session 1 vs Session 5 below compares what PrepMate actually recorded at the start
           and later.
         </p>
+
       </div>
 
       {error && (
         <div className="notice notice-error" role="alert" style={{ marginBottom: 12 }}>
           <p>{error}</p>
+
         </div>
+
       )}
 
       {loading ? (
         <section className="card" aria-label="Session history">
           <p style={{ color: "var(--muted)" }}>Loading your saved sessions…</p>
+
         </section>
+
       ) : sessions.length === 0 ? (
         <section className="card" aria-label="Session history">
           <h3>No sessions yet</h3>
+
           <p style={{ color: "var(--muted)", marginTop: 6 }}>
             You have no saved assistant sessions. Start a conversation on the Assistant page —
             each conversation is saved here with its topics, feedback and practice.
           </p>
+
         </section>
+
       ) : (
         <section className="card" aria-label="Session timeline">
           <h3>
@@ -173,7 +181,9 @@ export default function SessionHistoryPage() {
             >
               <RefreshCw size={15} /> Refresh
             </button>
+
           </h3>
+
           {sessions.map((session) => {
             const detail = details[session.session_number] || session;
             const rd = detail.recommended_difficulty;
@@ -181,24 +191,32 @@ export default function SessionHistoryPage() {
               <div className="history-item" key={session.session_id || session.session_number}>
                 <p style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   <span className="pill pill-blue">Session {session.session_number}</span>
+
                   <span style={{ color: "var(--muted)", fontSize: "0.88rem" }}>
                     {formatDate(session.started_at)}
                   </span>
+
                   {rd?.sufficient_data && rd.recommended_difficulty ? (
                     <span className={`pill ${DIFFICULTY_PILLS[rd.recommended_difficulty] || "pill-grey"}`}>
                       {capitalize(rd.recommended_difficulty)} recommended
                     </span>
+
                   ) : (
                     <span className="pill pill-grey">Difficulty: unavailable</span>
+
                   )}
                 </p>
+
                 <p style={{ marginTop: 6 }}>
                   <strong>Topics studied: </strong>
+
                   {session.topics_covered?.length ? session.topics_covered.join(", ") : "None recorded"}
                 </p>
+
                 <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginTop: 4 }}>
                   {session.message_count} message(s) · {assessmentText(session)} · {feedbackText(session)}
                 </p>
+
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -212,56 +230,74 @@ export default function SessionHistoryPage() {
                   <div style={{ marginTop: 10 }}>
                     <p>
                       <strong>Explanation style recorded: </strong>
+
                       {detail.explanation_style || "Unavailable"}
                     </p>
+
                     <p style={{ marginTop: 4 }}>
                       <strong>Recommended difficulty then: </strong>
+
                       {difficultyText(detail)}
                       {rd?.sufficient_data ? ` — ${rd.reason}` : ""}
                     </p>
+
                     <p style={{ marginTop: 4 }}>
                       <strong>Adaptive guidance used: </strong>
+
                     </p>
+
                     <ul style={{ paddingLeft: 18, color: "var(--muted)" }}>
                       {guidanceLines(detail).map((line, i) => (
                         <li key={i}>{line}</li>
+
                       ))}
                     </ul>
+
                     <p style={{ marginTop: 6 }}>
                       <strong>Practice in this session: </strong>
+
                       {assessmentText(detail)}
                       {detail.assessments?.topics?.length > 0
                         ? ` · topics: ${detail.assessments.topics.join(", ")}`
                         : ""}
                     </p>
+
                     <p style={{ marginTop: 6 }}>
                       <strong>Feedback in this session: </strong>
+
                       {feedbackText(detail)}
                     </p>
+
                     {detail.feedback?.entries?.length > 0 && (
                       <ul style={{ paddingLeft: 18, color: "var(--muted)" }}>
                         {detail.feedback.entries.map((entry) => (
                           <li key={entry.feedback_id || entry.created_at}>
                             <span aria-label={`Rated ${entry.rating} of 5`}>{stars(entry.rating)}</span>{" "}
+
                             {entry.topic ? `· ${entry.topic} ` : ""}
                             {entry.comment ? `· “${entry.comment}”` : ""}
                           </li>
+
                         ))}
                       </ul>
+
                     )}
                   </div>
+
                 )}
               </div>
+
             );
           })}
         </section>
+
       )}
 
       <div style={{ height: 16 }} />
 
-      {/* ---------------------------------------------------- Session 1 vs 5 */}
       <section className="card" aria-label="Session comparison">
         <h3>Session {firstNum} vs Session {secondNum} — what actually changed</h3>
+
         <p style={{ color: "var(--muted)", marginTop: 6 }}>
           Compared from your stored session snapshots, feedback and practice attempts.
           If a session or a field does not exist, it says so instead of showing invented progress.
@@ -273,34 +309,45 @@ export default function SessionHistoryPage() {
             <select value={firstNum} onChange={(e) => setFirstNum(Number(e.target.value))}>
               {(sessionOptions.length ? sessionOptions : [1]).map((n) => (
                 <option key={n} value={n}>Session {n}</option>
+
               ))}
             </select>
+
           </label>
+
           <label className="field">
             Second session
             <select value={secondNum} onChange={(e) => setSecondNum(Number(e.target.value))}>
               {(sessionOptions.length ? sessionOptions : [5]).map((n) => (
                 <option key={n} value={n}>Session {n}</option>
+
               ))}
             </select>
+
           </label>
+
         </div>
 
         {comparisonError && (
           <div className="notice notice-error" role="alert" style={{ marginTop: 12 }}>
             <p>{comparisonError}</p>
+
           </div>
+
         )}
 
         {comparison && !comparison.available && (
           <div className="notice" role="status" style={{ marginTop: 12 }}>
             <p>
               <strong>Comparison not available yet.</strong>{" "}
+
               {comparison.missing_sessions?.join(" ")}{" "}
               Sessions are created by chatting on the Assistant page (“New conversation” starts a
               new one). Once you have sessions {firstNum} and {secondNum}, the comparison appears here.
             </p>
+
           </div>
+
         )}
 
         {comparison?.available && (
@@ -310,41 +357,59 @@ export default function SessionHistoryPage() {
                 <thead>
                   <tr>
                     <th>Feature</th>
+
                     <th>Session {comparison.session_a.session_number}</th>
+
                     <th>Session {comparison.session_b.session_number}</th>
+
                   </tr>
+
                 </thead>
+
                 <tbody>
                   {compareRows.map(([label, format]) => (
                     <tr key={label}>
                       <td><strong>{label}</strong></td>
                       <td>{format(comparison.session_a)}</td>
+
                       <td>{format(comparison.session_b)}</td>
+
                     </tr>
+
                   ))}
                 </tbody>
+
               </table>
+
             </div>
 
             <h4 style={{ marginTop: 16 }}>What changed — and the stored evidence behind it</h4>
+
             {comparison.changes?.length > 0 ? (
               <ul style={{ paddingLeft: 18, color: "var(--muted)", marginTop: 6 }}>
                 {comparison.changes.map((change, i) => (
                   <li key={i} style={{ marginBottom: 4 }}>{change}</li>
+
                 ))}
               </ul>
+
             ) : (
               <p style={{ color: "var(--muted)", marginTop: 6 }}>
                 No differences were recorded between these two sessions.
               </p>
+
             )}
             <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: 10 }}>
               Recommended difficulty is recomputed from your real practice attempts up to each
               session (the same adaptive rules as the Practice page), and is shown only when at least 3 attempts existed by then.
             </p>
+
           </>
+
         )}
       </section>
+
     </main>
+
   );
 }

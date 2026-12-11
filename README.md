@@ -1,11 +1,3 @@
-# PrepMate AI – Personal Placement Preparation Sidekick
-
-AI-powered placement preparation assistant that remembers a student's
-preferences, strengths, weak areas and feedback in MongoDB, and adapts
-teaching style, explanations and practice recommendations in later sessions.
-
-> Built progressively in phases. Each phase is committed separately
-> only after it works. See `docs/ARCHITECTURE.md`.
 
 ## Status
 
@@ -47,138 +39,121 @@ teaching style, explanations and practice recommendations in later sessions.
 
 ## Quick Start
 
-Create your local secrets file first (never commit it):
 
-```powershell
+How to Run the Project
+
+1. Configure Environment Variables
+
+Copy the example environment file and create your local backend environment file.
+
 Copy-Item .env.example backend\.env
-# then edit backend\.env locally: AI_PROVIDER + your real key for that provider
-# (OPENROUTER_API_KEY or GEMINI_API_KEY), plus MONGODB_URI / AUTH_SECRET_KEY
-```
 
-Backend (terminal 1):
+Add the required MongoDB connection string, authentication secret and API key to backend/.env.
 
-```powershell
+Choose the AI provider using AI_PROVIDER:
+
+AI_PROVIDER=openrouter for OpenRouter.
+
+AI_PROVIDER=gemini for Google Gemini.
+
+Use the API key for the provider you selected. Keep your real keys private and never upload them to GitHub.
+
+2. Start the Backend
+
+Open a terminal and run:
+
 cd D:\Vilnder\backend
-python -m venv venv            # once
+python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
-```
 
-Frontend (terminal 2):
+3. Start the Frontend
 
-```powershell
+Open another terminal and run:
+
 cd D:\Vilnder\frontend
-npm install                     # once
-npm run dev                     # http://localhost:5173
-```
+npm install
+npm run dev
 
-Then complete Onboarding once to create the demo profile. AI features
-(plan/assistant/practice generation) need the active provider's key in
-`backend/.env`: either `AI_PROVIDER=openrouter` with
-`OPENROUTER_API_KEY` (free `:free` model; default
-`google/gemma-4-31b-it:free`; paid models are rejected, never fallback),
-or `AI_PROVIDER=gemini` with `GEMINI_API_KEY` (default
-`GEMINI_MODEL=gemini-3.5-flash-lite` — older `gemini-2.5-flash` now 404s
-for new users). Without a working key they return an honest 503 and save
-nothing, while profile, feedback/memory, adaptive recommendations
-(from stored attempts), deterministic MCQ evaluation and session history
-still work.
+Open the frontend at:
 
-Tests:
+http://localhost:5173
 
-```powershell
-cd D:\Vilnder\backend; .\venv\Scripts\python.exe -m pytest tests -q
-cd D:\Vilnder\frontend; npm run build
-```
+Complete the registration and onboarding process to start using PrepMate AI.
 
-Full commands: `docs/ARCHITECTURE.md` → "Setup Commands (Windows)".
+AI-based features require a working API key. Other features such as profile management, saved feedback, learning history and stored progress can work without AI generation.
 
-## Repository Layout
+Main Features
 
-```text
-frontend/   React + Vite app (Phase 2)
-backend/    FastAPI app (Phase 3+)
-docs/       Architecture, database and agent design
-.env.example  Secret names only (no real keys)
-.gitignore
-README.md
-```
+1. Student Profile
 
-## Security & Authentication
+Students can register, log in and provide information about their target role, skills, difficult topics and daily study time.
 
-- `.env` is git-ignored. API keys live only in the backend environment.
-- React code never contains `OPENROUTER_API_KEY`.
-- All student data is isolated by `user_id` in MongoDB.
-- **Accounts (final corrections):** Register/Login/Logout with bcrypt-hashed
-  passwords (never plain text) and signed JWT bearer tokens
-  (`AUTH_SECRET_KEY` in `backend/.env` only — see `.env.example`; generate
-  with `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
-  Every user-specific API takes the effective user from the verified token;
-  another student's id returns 403, missing/invalid token returns 401.
-  All app pages are behind login; Logout clears the token and returns to
-  the landing page. There is **no hardcoded/default account**.
-- **Legacy demo data:** records under the old `dev-user-001` id were not
-  deleted or reassigned. New accounts start with their own real (initially
-  empty) data; `dev-user-001` documents remain in MongoDB untouched.
+2. Personalized Learning Plan
 
-## Demo Goal
+PrepMate creates a learning plan based on the student's profile and preparation goals. The plan is saved in MongoDB.
 
-Session 1: student says "lengthy explanations are difficult, use simple
-examples and more practice". That feedback is stored in MongoDB.
-By Session 5 the same student receives shorter, example-led teaching
-and more practice questions — retrieved from real stored memory,
-shown on the Session 1 vs Session 5 comparison page.
+3. Learning Assistant
 
-## Adaptive learning (Phase 12)
+Students can ask questions and learn topics through the AI assistant. It uses their profile, learning plan and saved preferences to provide relevant explanations.
 
-PrepMate now changes behaviour from the student's real stored history —
-deterministically, with no AI guesswork and no made-up data:
+4. Practice and Evaluation
 
-- `GET /api/adaptive/{user_id}` reviews the last 20 practice attempts
-  (difficulty uses the last 10), confirmed Phase 11 preferences/memory,
-  and feedback-reported difficult topics, and returns a recommended
-  difficulty with its reason and evidence, teaching recommendations
-  (e.g. "Use simple explanations in short sentences"), and per-topic
-  revision recommendations. Fewer than 3 scored attempts → honest
-  `sufficient_data:false`, no difficulty guess.
-- The assistant applies that guidance in its prompt (and freezes the
-  guidance actually used in the session's `preferences_snapshot`), so a
-  student who repeatedly asked for simple explanations gets them.
-- Practice generation accepts `difficulty:"adaptive"` — PrepMate uses
-  the recommended difficulty and explains why — while an explicit
-  Easy/Medium/Hard choice always overrides the recommendation.
+Students can generate practice questions, submit answers and view their results and explanations. Practice attempts are saved for later review.
 
-Rules: average <50% → Easy + revise weak topics; average ≥80% → step one
-level up from the level mostly attempted; 50–79% → keep that level.
-Topic recommendations need ≥2 attempts or ≥2 feedback reports.
-See `docs/API.md` (Phase 12), `docs/DATABASE.md`, `docs/AGENT_WORKFLOW.md`.
-Session 1 vs Session 5 comparison dashboard is Phase 13.
+5. Feedback and Learning Memory
 
-## Session history & Session 1 vs Session 5 (Phase 13)
+Students can share feedback about explanations and learning activities. Their preferences and difficult topics are saved in MongoDB and used in later sessions.
 
-The History page now shows the student's real saved sessions from
-MongoDB — no sample rows. Each session card shows its date, topics
-studied, messages, linked practice performance, feedback submitted
-during that session, the explanation style/guidance recorded in its
-snapshot, and the difficulty recommended at that time. Expanding a
-session loads its full detail from the backend.
+6. Adaptive Learning
 
-The comparison section defaults to **Session 1 vs Session 5** and puts
-the two stored sessions side by side (explanation preference, teaching
-style, topics practised, assessment performance, recommended
-difficulty, feedback, adaptive guidance), followed by a short
-evidence-backed explanation of what changed — e.g. guidance that
-appeared in Session 5's snapshot, the feedback comments stored during
-Session 5, and both sessions' linked-attempt averages with their attempt
-counts. If Session 5 (or any compared session) does not exist yet, the
-page says exactly which session is missing instead of showing invented
-progress. Recommended difficulty per session is recomputed with the
-Phase 12 rules from real attempts up to that session and is shown only
-when at least 3 attempts existed by then.
+PrepMate uses saved feedback, preferences and practice results to recommend suitable difficulty levels and topics for revision.
 
-Data comes from the existing collections only (`learning_sessions`,
-`messages`, `feedback`, `assessment_results`) via
-`GET /api/sessions/{user_id}`, `GET /api/sessions/{user_id}/{session_number}`
-and `GET /api/sessions/{user_id}/compare?first=1&second=5` — strictly
-scoped per user, read-only, no AI provider call. See `docs/API.md` (Phase 13).
+For example, if a student prefers simple explanations and performs poorly in a topic, PrepMate can recommend shorter explanations and more practice for that topic.
+
+7. Session History
+
+Students can view their previous learning sessions, including topics studied, practice results and feedback.
+
+8. Session 1 vs Session 5 Comparison
+
+This feature shows how the learning experience changes over multiple sessions.
+
+For example, a student may request simple explanations and more practice during Session 1. In later sessions, PrepMate can use that saved preference to adjust its teaching style and practice recommendations.
+
+The comparison uses actual saved session information. If a session or sufficient practice data is unavailable, the application displays that information instead of showing made-up progress.
+
+Security
+
+API keys and other secrets are stored in the backend .env file.
+
+Passwords are stored as bcrypt hashes.
+
+JWT tokens are used for user authentication.
+
+Protected API endpoints check the logged-in user.
+
+Each student can access only their own information.
+
+The .env file is excluded from Git using .gitignore.
+
+Running Tests
+
+Backend Tests
+
+cd D:\Vilnder\backend
+.\venv\Scripts\python.exe -m pytest tests -q
+
+Frontend Build
+
+cd D:\Vilnder\frontend
+npm run build
+
+For additional setup instructions and technical details, see the files inside the docs/ folder.
+
+Repository
+
+Source code and development history:
+
+https://github.com/Dharshini-1106/Sidekick

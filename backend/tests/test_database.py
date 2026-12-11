@@ -117,7 +117,7 @@ def test_importing_module_does_not_connect():
 
 
 def test_connection_success_creates_only_missing_collections():
-    existing = ["users", "feedback"]  # these two already exist
+    existing = ["users", "feedback"]
     fake_db = FakeDatabase(existing=existing)
     fake_client = FakeClient(database=fake_db)
     manager = MongoDB(client_factory=lambda uri, **kw: fake_client)

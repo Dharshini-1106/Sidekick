@@ -36,8 +36,6 @@ def _database_status() -> str:
     if mongo_manager.status == "connected":
         return "connected"
     if not is_mongodb_configured():
-        # Fresh clone / tests: no URI set yet. After a shutdown the
-        # manager says "disconnected", which is also accurate then.
         return mongo_manager.status if mongo_manager.status == "disconnected" else "not_configured"
     return "unavailable"
 

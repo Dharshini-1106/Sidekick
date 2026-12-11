@@ -78,7 +78,7 @@ class FakePlansCollection:
         matches = [d for d in self.documents if d["user_id"] == query["user_id"]]
         if not matches:
             return None
-        if sort:  # latest first
+        if sort:
             matches.sort(key=lambda d: d["created_at"], reverse=True)
         result = copy.deepcopy(matches[0])
         if "plan_id" in query:
@@ -135,7 +135,6 @@ def generate(duration=8, user_id="test-user-001"):
     )
 
 
-# ------------------------------------------------------------- generation
 
 def test_generate_success_saves_validated_plan(plan_env):
     response = generate()
@@ -143,17 +142,15 @@ def test_generate_success_saves_validated_plan(plan_env):
     assert response.status_code == 201
     data = response.json()
     assert data["title"] == "Java Developer Placement Plan"
-    assert data["target_role"] == "Java Developer"  # from profile, authoritative
-    assert data["daily_study_minutes"] == 90  # from profile, not AI text
+    assert data["target_role"] == "Java Developer"
+    assert data["daily_study_minutes"] == 90
     assert data["duration_weeks"] == 8
     assert data["status"] == "draft"
     assert data["progress_status"] == "not_started"
     assert len(data["phases"]) == 2
     assert data["phases"][1]["topics"] == ["DSA", "SQL JOINs"]
     assert "_id" not in data
-    # Saved in the (fake) learning_plans collection:
     assert len(plan_env["plans"].documents) == 1
-    # Prompt used the REAL profile facts:
     prompt = plan_env["stub"].prompts[0]
     assert "Java Developer" in prompt and "DSA" in prompt and "90 minutes" in prompt
     assert "step-by-step" in prompt and "coding" in prompt
@@ -171,12 +168,12 @@ def test_generate_missing_profile_returns_404_onboarding(plan_env):
 def test_generate_without_duration_asks_follow_up(plan_env):
     response = client.post(
         "/api/learning-plan/generate",
-        json={"user_id": "test-user-001"},  # no duration_weeks
+        json={"user_id": "test-user-001"},
     )
 
     assert response.status_code == 400
     assert "how many weeks" in response.json()["detail"].lower()
-    assert plan_env["stub"].prompts == []  # AI provider not called, nothing guessed
+    assert plan_env["stub"].prompts == []
     assert plan_env["plans"].documents == []
 
 
@@ -226,7 +223,7 @@ def test_generate_tolerates_markdown_fenced_json(plan_env):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"duration_weeks": 8},  # missing user_id
+        {"duration_weeks": 8},
         {"user_id": "test-user-001", "duration_weeks": 0},
         {"user_id": "test-user-001", "duration_weeks": 999},
         {"user_id": "   ", "duration_weeks": 8},
@@ -236,7 +233,6 @@ def test_generate_validation_returns_422(plan_env, payload):
     assert client.post("/api/learning-plan/generate", json=payload).status_code == 422
 
 
-# --------------------------------------------------------------- get/update
 
 def test_get_saved_plan_and_missing_plan(plan_env):
     assert client.get("/api/learning-plan/test-user-001").status_code == 404
@@ -262,7 +258,7 @@ def test_update_approve_and_progress(plan_env):
         "/api/learning-plan/test-user-001", json={"progress_status": "in_progress"}
     )
     assert progress.json()["progress_status"] == "in_progress"
-    assert progress.json()["status"] == "approved"  # previous update preserved
+    assert progress.json()["status"] == "approved"
 
 
 def test_update_with_new_duration_regenerates(plan_env):
@@ -279,9 +275,8 @@ def test_update_with_new_duration_regenerates(plan_env):
     data = response.json()
     assert data["title"] == "New 4-Week Plan"
     assert data["duration_weeks"] == 4
-    assert data["status"] == "draft"  # regenerated plan needs approval again
+    assert data["status"] == "draft"
     assert data["plan_id"] != first["plan_id"]
-    # GET now returns the regenerated (latest) plan:
     assert client.get("/api/learning-plan/test-user-001").json()["plan_id"] == data["plan_id"]
 
 

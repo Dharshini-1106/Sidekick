@@ -100,7 +100,7 @@ def _practice_state(**overrides):
 def _invoke(graph, state, failure_detail: str) -> dict:
     try:
         result = graph.invoke(state)
-    except Exception as exc:  # unexpected workflow failure: stay generic
+    except Exception as exc:
         logger.warning("Practice workflow failed (%s).", type(exc).__name__)
         raise HTTPException(status_code=502, detail=failure_detail)
     _raise_for_practice_error(result)
@@ -131,8 +131,6 @@ def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practi
     return GeneratePracticeResponse(
         user_id=effective_user_id,
         topic=payload.topic,
-        # Phase 12: report the RESOLVED difficulty actually used (manual
-        # choice, or adaptive recommendation / Medium fallback) + why.
         difficulty=result.get("resolved_difficulty") or payload.difficulty,
         question_type=payload.question_type,
         questions=[student_view(doc) for doc in result.get("questions") or []],
