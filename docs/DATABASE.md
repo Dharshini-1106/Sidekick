@@ -60,8 +60,24 @@ No document is ever read without a `user_id` filter (data isolation).
 ## Collections
 
 ### 1. users
-Login/demo identity for one student.
-`{_id, user_id, name, email, created_at}`
+Login identity for one student (implemented in the final corrections
+round). One document per account; unique indexes on `user_id` and on
+`email` (lowercased) prevent duplicate accounts. Plain-text passwords
+are never stored:
+`{_id, user_id (uuid hex), name, email, password_hash (bcrypt),
+last_login_at, created_at, updated_at}`
+Auth endpoints are `POST /api/auth/register`, `POST /api/auth/login`,
+`GET /api/auth/me` (see docs/API.md). All other user-specific APIs take
+the effective `user_id` from the verified JWT — existing documents are
+unchanged and keep their original `user_id`.
+
+> Legacy development data: records created before auth exist under the
+> old demo id `dev-user-001` (profiles/plans/sessions/etc.). They are
+> deliberately NOT deleted, overwritten, or silently reassigned. A newly
+> registered account starts with its own empty data; the old demo
+> records remain untouched in MongoDB under `dev-user-001` and are only
+> reachable by a token whose user is that id (no such account is created
+> by the app — there is no hardcoded/default login).
 
 ### 2. student_profiles
 Onboarding answers (implemented in Phase 5, one document per `user_id`,

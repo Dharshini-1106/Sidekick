@@ -35,9 +35,14 @@ def test_health_endpoint_returns_correct_fields():
     response = client.get("/api/health")
 
     data = response.json()
-    assert set(data.keys()) == {"status", "app", "version", "database"}
+    assert set(data.keys()) == {
+        "status", "app", "version", "database", "gemini_configured", "auth_required",
+    }
     assert data["app"] == APP_NAME
     assert data["version"] == APP_VERSION
+    assert isinstance(data["gemini_configured"], bool)
+    # conftest disables auth for the feature suites (AUTH_REQUIRED=false).
+    assert data["auth_required"] is False
     assert data["database"] in {"connected", "not_configured", "unavailable", "disconnected"}
     if data["database"] == "connected":
         assert data["status"] == "healthy"

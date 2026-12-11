@@ -1,4 +1,5 @@
-# PrepMate AI backend – Phase 7: FastAPI + MongoDB (PyMongo) + Gemini (google-genai) + LangGraph.
+# PrepMate AI backend – FastAPI + MongoDB (PyMongo) + Gemini (google-genai) + LangGraph.
+# Auth: PyJWT (signed bearer tokens) + bcrypt (password hashing).
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0
 pydantic>=2.7,<3.0
@@ -6,5 +7,7 @@ pymongo>=4.10,<5.0
 python-dotenv>=1.0,<2.0
 google-genai>=1.0,<2.0
 langgraph>=0.2,<2.0
+PyJWT>=2.8,<3.0
+bcrypt>=4.1,<5.0
 pytest>=8.0,<10.0
 httpx>=0.27,<1.0

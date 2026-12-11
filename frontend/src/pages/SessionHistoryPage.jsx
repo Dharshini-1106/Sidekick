@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { History, RefreshCw } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import {
   compareSessions,
   getSessionDetail,
@@ -61,6 +61,7 @@ function stars(rating) {
 }
 
 export default function SessionHistoryPage() {
+  const { userId } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,7 +75,7 @@ export default function SessionHistoryPage() {
   const loadHistory = useCallback(async () => {
     setError("");
     try {
-      const data = await getSessionHistory(DEV_USER_ID);
+      const data = await getSessionHistory(userId);
       setSessions(data.sessions || []);
       return data.sessions || [];
     } catch (err) {
@@ -88,7 +89,7 @@ export default function SessionHistoryPage() {
   const loadComparison = useCallback(async () => {
     setComparisonError("");
     try {
-      setComparison(await compareSessions(DEV_USER_ID, firstNum, secondNum));
+      setComparison(await compareSessions(userId, firstNum, secondNum));
     } catch (err) {
       setComparisonError(err.message || "Could not load the session comparison.");
     }
@@ -107,7 +108,7 @@ export default function SessionHistoryPage() {
     setExpanded((prev) => ({ ...prev, [sessionNumber]: !isOpen }));
     if (!isOpen && !details[sessionNumber]) {
       try {
-        const detail = await getSessionDetail(DEV_USER_ID, sessionNumber);
+        const detail = await getSessionDetail(userId, sessionNumber);
         setDetails((prev) => ({ ...prev, [sessionNumber]: detail }));
       } catch (err) {
         setError(err.message || "Could not load session details.");
@@ -339,7 +340,7 @@ export default function SessionHistoryPage() {
             )}
             <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: 10 }}>
               Recommended difficulty is recomputed from your real practice attempts up to each
-              session (the same Phase 12 rules), and is shown only when at least 3 attempts existed by then.
+              session (the same adaptive rules as the Practice page), and is shown only when at least 3 attempts existed by then.
             </p>
           </>
         )}

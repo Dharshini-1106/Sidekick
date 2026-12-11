@@ -21,6 +21,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.agent.graph import build_assistant_graph
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.schemas.assistant import AssistantChatRequest, AssistantChatResponse
 
 logger = logging.getLogger(__name__)
@@ -55,9 +56,11 @@ def _raise_for_assistant_error(result: dict):
     response_model=AssistantChatResponse,
     summary="Ask the personalized learning assistant",
 )
-def chat_with_assistant(payload: AssistantChatRequest, graph=Depends(get_assistant_graph)):
+def chat_with_assistant(payload: AssistantChatRequest, graph=Depends(get_assistant_graph),
+                        current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
     state = {
-        "user_id": payload.user_id,
+        "user_id": effective_user_id,
         "session_id": payload.session_id or "",
         "user_message": payload.message,
         "profile": None,

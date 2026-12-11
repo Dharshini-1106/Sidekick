@@ -22,7 +22,7 @@ teaching style, explanations and practice recommendations in later sessions.
 - [x] Phase 11 – Feedback and persistent memory (deterministic preference extraction from real feedback; assistant reads saved memory as context)
 - [x] Phase 12 – Adaptive learning behaviour (deterministic recommendations from real feedback, preferences, memory and practice scores; assistant teaching + practice difficulty adapt, manual choice always wins)
 - [x] Phase 13 – Session history and Session 1 vs Session 5 comparison (real stored sessions, snapshots, feedback and attempts; missing data shown as unavailable, never invented)
-- [ ] Phase 14 – Testing, bug fixing and documentation
+- [x] Phase 14 – Final testing, bug fixing and technical verification (full suites + live E2E verified; stale sample-data labels corrected; hackathon write-up/demo script intentionally NOT in this phase)
 
 ## Tech Stack
 
@@ -44,21 +44,44 @@ teaching style, explanations and practice recommendations in later sessions.
 - MongoDB Atlas account – needed in Phase 4, not Phase 1
 - Gemini API key – needed in Phase 6, not Phase 1
 
-## Quick Start (Phase 1 only)
+## Quick Start
 
-Phase 1 creates structure and docs only. No app runs yet.
+Create your local secrets file first (never commit it):
 
 ```powershell
-cd D:\Vilnder
-git init
-code .
+Copy-Item .env.example backend\.env
+# then edit backend\.env locally with your real MONGODB_URI / GEMINI_API_KEY
 ```
 
-Copy secrets template when you reach the relevant phase:
+Backend (terminal 1):
 
 ```powershell
-Copy-Item .env.example .env
-# then edit .env locally - never commit it
+cd D:\Vilnder\backend
+python -m venv venv            # once
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+Frontend (terminal 2):
+
+```powershell
+cd D:\Vilnder\frontend
+npm install                     # once
+npm run dev                     # http://localhost:5173
+```
+
+Then complete Onboarding once to create the demo profile. AI features
+(plan/assistant/practice generation) need a working Gemini key in
+`backend/.env`; without one they return an honest 502 and save nothing,
+while profile, feedback/memory, adaptive recommendations (from stored
+attempts), deterministic MCQ evaluation and session history still work.
+
+Tests:
+
+```powershell
+cd D:\Vilnder\backend; .\venv\Scripts\python.exe -m pytest tests -q
+cd D:\Vilnder\frontend; npm run build
 ```
 
 Full commands: `docs/ARCHITECTURE.md` → "Setup Commands (Windows)".
@@ -74,11 +97,22 @@ docs/       Architecture, database and agent design
 README.md
 ```
 
-## Security
+## Security & Authentication
 
 - `.env` is git-ignored. API keys live only in the backend environment.
 - React code never contains `GEMINI_API_KEY`.
 - All student data is isolated by `user_id` in MongoDB.
+- **Accounts (final corrections):** Register/Login/Logout with bcrypt-hashed
+  passwords (never plain text) and signed JWT bearer tokens
+  (`AUTH_SECRET_KEY` in `backend/.env` only — see `.env.example`; generate
+  with `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+  Every user-specific API takes the effective user from the verified token;
+  another student's id returns 403, missing/invalid token returns 401.
+  All app pages are behind login; Logout clears the token and returns to
+  the landing page. There is **no hardcoded/default account**.
+- **Legacy demo data:** records under the old `dev-user-001` id were not
+  deleted or reassigned. New accounts start with their own real (initially
+  empty) data; `dev-user-001` documents remain in MongoDB untouched.
 
 ## Demo Goal
 

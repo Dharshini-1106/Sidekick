@@ -8,6 +8,7 @@ Error responses are generic: no API key or provider details leak.
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.routes.auth import get_current_user
 from app.schemas.ai import GenerateRequest, GenerateResponse
 from app.services.gemini_service import (
     GeminiNotConfigured,
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/api/ai", tags=["AI"])
 def generate_text(
     payload: GenerateRequest,
     service: GeminiService = Depends(get_gemini_service),
+    current_user=Depends(get_current_user),
 ):
     try:
         text = service.generate(payload.prompt)

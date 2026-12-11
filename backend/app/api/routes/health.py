@@ -12,7 +12,13 @@ No connection strings or credentials are ever included.
 
 from fastapi import APIRouter
 
-from app.core.config import APP_NAME, APP_VERSION, is_mongodb_configured
+from app.core.config import (
+    APP_NAME,
+    APP_VERSION,
+    auth_required,
+    is_gemini_configured,
+    is_mongodb_configured,
+)
 from app.db.mongodb import mongo_manager
 from app.schemas.common import HealthResponse
 
@@ -41,4 +47,6 @@ def get_health() -> HealthResponse:
         app=APP_NAME,
         version=APP_VERSION,
         database=database_status,
+        gemini_configured=is_gemini_configured(),
+        auth_required=auth_required(),
     )

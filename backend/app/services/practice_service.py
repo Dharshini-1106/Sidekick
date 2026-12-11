@@ -187,13 +187,18 @@ def parse_generated_questions(raw_text: str, question_type: str, expected_count:
     return cleaned
 
 
-def save_questions(questions_collection, user_id, topic, difficulty, question_type, generated) -> list[dict]:
-    """Persist validated questions (with backend-only answers). Returns docs."""
+def save_questions(questions_collection, user_id, topic, difficulty, question_type, generated, session_id=None) -> list[dict]:
+    """Persist validated questions (with backend-only answers). Returns docs.
+
+    `session_id` is the student's explicitly chosen real session (or None
+    for unlinked practice, the previous behaviour) — it is stored as given
+    and later copied onto assessment results at evaluation time.
+    """
     documents = []
     for item in generated:
         document = {
             "user_id": user_id,
-            "session_id": None,
+            "session_id": session_id or None,
             "question_id": uuid.uuid4().hex,
             "topic": topic,
             "difficulty": difficulty,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2, Info, Map, Save, Sparkles } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import {
   generateLearningPlan,
   getLearningPlan,
@@ -24,6 +24,7 @@ const PROGRESS_LABELS = {
 };
 
 export default function LearningPlanPage() {
+  const { userId } = useAuth();
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -37,7 +38,7 @@ export default function LearningPlanPage() {
     let cancelled = false;
     (async () => {
       try {
-        const saved = await getLearningPlan(DEV_USER_ID);
+        const saved = await getLearningPlan(userId);
         if (!cancelled) setPlan(saved);
       } catch (err) {
         if (cancelled) return;
@@ -66,7 +67,7 @@ export default function LearningPlanPage() {
     }
     setGenerating(true);
     try {
-      const created = await generateLearningPlan(DEV_USER_ID, weeks);
+      const created = await generateLearningPlan(userId, weeks);
       setPlan(created);
       setNeedsOnboarding(false);
       setNotice("Plan generated from your saved profile and saved to MongoDB as a draft. Review it, then approve below.");
@@ -84,7 +85,7 @@ export default function LearningPlanPage() {
     setNotice("");
     setUpdating(true);
     try {
-      const updated = await updateLearningPlan(DEV_USER_ID, payload);
+      const updated = await updateLearningPlan(userId, payload);
       setPlan(updated);
       setNotice(successMessage);
     } catch (err) {

@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import PyMongoError
 
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.api.routes.feedback import get_feedback_collection
 from app.api.routes.practice import get_assessment_results_collection
 from app.db.mongodb import DatabaseConnectionError, mongo_manager
@@ -63,11 +64,13 @@ def read_session_comparison(
     messages_collection=Depends(get_messages_collection),
     feedback_collection=Depends(get_feedback_collection),
     assessments_collection=Depends(get_assessment_results_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
         result = build_comparison(
             sessions_collection, messages_collection, feedback_collection,
-            assessments_collection, user_id, first, second,
+            assessments_collection, effective_user_id, first, second,
         )
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
@@ -85,11 +88,13 @@ def read_session_history(
     messages_collection=Depends(get_messages_collection),
     feedback_collection=Depends(get_feedback_collection),
     assessments_collection=Depends(get_assessment_results_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
         result = build_sessions_for_user(
             sessions_collection, messages_collection, feedback_collection,
-            assessments_collection, user_id,
+            assessments_collection, effective_user_id,
         )
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
@@ -108,14 +113,16 @@ def read_session_detail(
     messages_collection=Depends(get_messages_collection),
     feedback_collection=Depends(get_feedback_collection),
     assessments_collection=Depends(get_assessment_results_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        document = find_session_document(sessions_collection, user_id, session_number)
+        document = find_session_document(sessions_collection, effective_user_id, session_number)
         if document is None:
             raise HTTPException(
                 status_code=404, detail=f"Session {session_number} was not found for this user."
             )
-        assessments = load_user_assessments(assessments_collection, user_id)
+        assessments = load_user_assessments(assessments_collection, effective_user_id)
         result = build_session_detail(document, messages_collection, feedback_collection, assessments)
     except HTTPException:
         raise

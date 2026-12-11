@@ -97,40 +97,36 @@ Git 2.51.0.windows.1. All good for Phase 1.
 
 ## 5. Setup Commands (Windows / PowerShell)
 
-Run from the project root `D:\Vilnder`:
-
 ```powershell
-# 1) Open project in VS Code
-cd D:\Vilnder
-code .
+# Secrets (once): copy the template and fill in real values locally.
+# NEVER commit backend/.env (git-ignored).
+Copy-Item D:\Vilnder\.env.example D:\Vilnder\backend\.env
 
-# 2) Initialize Git (Phase 1 commit - run only after you confirm structure)
-git init
-git add .
-git status
+# Backend (terminal 1), from D:\Vilnder\backend:
+python -m venv venv            # once
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 
-# 3) Check prerequisites
-python --version
-node --version
-npm --version
-git --version
-
-# Later phases will add:
-# Backend venv (Phase 3):
-#   cd D:\Vilnder\backend; python -m venv venv; .\venv\Scripts\Activate.ps1
-#   pip install -r requirements.txt; uvicorn app.main:app --reload --port 8000
-# Frontend (Phase 2):
-#   cd D:\Vilnder\frontend; npm install; npm run dev
+# Frontend (terminal 2), from D:\Vilnder\frontend:
+npm install                     # once
+npm run dev                     # http://localhost:5173
 ```
 
 > PowerShell may block `Activate.ps1` on first use. Fix once:
 > `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` then retry.
-> Only do this if Phase 3 hits that error.
 
 ## 6. Environment & Safety
 
-- Copy `.env.example` -> `.env` locally in **root** (and/or `backend/.env`
+- Copy `.env.example` -> `backend/.env` locally in **root** (and/or `backend/.env`
   when Phase 3 defines loading). `.env` is git-ignored.
+- Authentication secrets are backend-only env vars in `backend/.env`:
+  `AUTH_SECRET_KEY` (long random, JWT HS256 signing), 
+  `ACCESS_TOKEN_EXPIRE_MINUTES` (default 1440), `AUTH_REQUIRED` (default on;
+  `false` only for the automated tests). Passwords are bcrypt-hashed in
+  the `users` collection; tokens carry only `sub/email/name/iat/exp`.
+  There is no hardcoded/default account, and pre-auth records under the
+  legacy `dev-user-001` id are left untouched (not deleted/reassigned).
 - `GEMINI_API_KEY` and `MONGODB_URI` are backend-only secrets.
   Phase 6: only `backend/app/services/gemini_service.py` uses the key
   (official `google-genai` SDK, lazy client, 30s timeout); the route
@@ -161,4 +157,6 @@ Never one giant commit.
 11. `feat: add feedback and persistent memory`
 12. `feat: implement adaptive learning`
 13. `feat: add session history and comparison dashboard`
+14. Phase 14: final testing/bug-fixing/verification (no new feature;
+    actual commit history is in `git log` — messages above are the plan)
 14. `test: add backend and frontend tests` + `docs: add project documentation`

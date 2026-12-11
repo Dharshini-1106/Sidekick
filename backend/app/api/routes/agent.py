@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.agent.graph import agent_graph
 from app.agent.state import initial_state
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.schemas.agent import ChatRequest, ChatResponse
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,10 @@ def get_agent_graph():
     response_model=ChatResponse,
     summary="Run one LangGraph agent turn for a student message",
 )
-def agent_chat(payload: ChatRequest, graph=Depends(get_agent_graph)):
-    state = initial_state(payload.user_id, payload.message)
+def agent_chat(payload: ChatRequest, graph=Depends(get_agent_graph),
+               current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
+    state = initial_state(effective_user_id, payload.message)
     try:
         result = graph.invoke(state)
     except Exception as exc:  # unexpected workflow failure: stay generic

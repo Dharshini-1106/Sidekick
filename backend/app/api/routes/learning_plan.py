@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pymongo.errors import PyMongoError
 
 from app.agent.graph import build_learning_plan_graph
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.db.mongodb import DatabaseConnectionError, mongo_manager
 from app.schemas.learning_plan import (
     GeneratePlanRequest,
@@ -103,8 +104,10 @@ def _run_plan_graph(graph, user_id: str, duration_weeks):
     status_code=201,
     summary="Generate and save a personalized learning plan",
 )
-def generate_learning_plan(payload: GeneratePlanRequest, graph=Depends(get_learning_plan_graph)):
-    plan = _run_plan_graph(graph, payload.user_id, payload.duration_weeks)
+def generate_learning_plan(payload: GeneratePlanRequest, graph=Depends(get_learning_plan_graph),
+                           current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
+    plan = _run_plan_graph(graph, effective_user_id, payload.duration_weeks)
     return plan
 
 
@@ -113,9 +116,11 @@ def generate_learning_plan(payload: GeneratePlanRequest, graph=Depends(get_learn
     response_model=LearningPlanResponse,
     summary="Get the latest saved learning plan",
 )
-def read_learning_plan(user_id: str, collection=Depends(get_learning_plans_collection)):
+def read_learning_plan(user_id: str, collection=Depends(get_learning_plans_collection),
+                       current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        return require_latest_plan(collection, user_id)
+        return require_latest_plan(collection, effective_user_id)
     except PlanNotFound:
         raise HTTPException(
             status_code=404,
@@ -135,17 +140,19 @@ def update_learning_plan(
     payload: UpdatePlanRequest,
     graph=Depends(get_learning_plan_graph),
     collection=Depends(get_learning_plans_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
         # A new duration means regenerate (new draft plan via LangGraph).
         if payload.duration_weeks is not None:
-            plan = _run_plan_graph(graph, user_id, payload.duration_weeks)
+            plan = _run_plan_graph(graph, effective_user_id, payload.duration_weeks)
         else:
-            plan = require_latest_plan(collection, user_id)
+            plan = require_latest_plan(collection, effective_user_id)
 
         changes = payload.model_dump(exclude_unset=True, exclude={"duration_weeks"})
         if changes:
-            plan = apply_plan_updates(collection, user_id, changes)
+            plan = apply_plan_updates(collection, effective_user_id, changes)
         return plan
     except PlanNotFound:
         raise HTTPException(

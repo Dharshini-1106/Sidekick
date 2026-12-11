@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Info, Save, UserPlus } from "lucide-react";
 import { createProfile, getProfile, updateProfile } from "../services/api.js";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
 // Phase 5 onboarding form.
 // - On open it asks the backend for the demo student's profile.
@@ -59,6 +59,7 @@ function toNumberOrNull(value) {
 }
 
 export default function OnboardingPage() {
+  const { userId, user } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY_FORM);
   const [isEditing, setIsEditing] = useState(false);
@@ -71,7 +72,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     (async () => {
       try {
-        const profile = await getProfile(DEV_USER_ID);
+        const profile = await getProfile(userId);
         if (cancelled) return;
         setIsEditing(true);
         setForm({
@@ -93,7 +94,8 @@ export default function OnboardingPage() {
       } catch (err) {
         if (cancelled) return;
         if (err.status === 404) {
-          setIsEditing(false); // no profile yet -> create mode
+          setIsEditing(false); // no profile yet -> create mode, prefilled with account name
+          setForm((prev) => ({ ...prev, name: prev.name || user?.name || "" }));
         } else {
           setIsEditing(false);
           setLoadWarning(
@@ -163,11 +165,10 @@ export default function OnboardingPage() {
 
     try {
       if (isEditing) {
-        await updateProfile(DEV_USER_ID, payload);
+        await updateProfile(userId, payload);
       } else {
-        await createProfile({ user_id: DEV_USER_ID, ...payload });
+        await createProfile({ user_id: userId, ...payload });
       }
-      localStorage.setItem("prepmate_user_id", DEV_USER_ID);
       navigate("/dashboard", {
         state: { profileSaved: isEditing ? "updated" : "created" },
       });
@@ -190,8 +191,8 @@ export default function OnboardingPage() {
         <p>
           {isEditing
             ? "Your saved profile was loaded from MongoDB — edit any field and save to update it."
-            : "Tell PrepMate about your studies and placement goals. Your answers are saved to MongoDB through the Phase 5 API."}{" "}
-          No login exists yet, so this demo uses the development user id <code>{DEV_USER_ID}</code>.
+            : "Tell PrepMate about your studies and placement goals. Your answers are saved to your account in MongoDB."}{" "}
+          You are logged in as <strong>{user?.name}</strong> ({user?.email}).
         </p>
       </div>
 
@@ -213,7 +214,7 @@ export default function OnboardingPage() {
         <div className="form-grid">
           <label className="field">
             Student name *
-            <input value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="e.g. Sample Student" required />
+            <input value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="Your full name" required />
           </label>
           <label className="field">
             College name

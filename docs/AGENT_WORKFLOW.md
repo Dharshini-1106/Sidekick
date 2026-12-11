@@ -217,6 +217,35 @@ practice attempts keep their Phase 10 `session_id: null` behaviour and
 are used only cumulatively for difficulty, never attributed to a session
 they were not linked to. Tests: `backend/tests/test_sessions.py`.
 
+## Authentication layer (final corrections — no workflow change)
+
+All LangGraph workflows are unchanged. Identity is enforced at the HTTP
+boundary: `routes/auth.py::get_current_user` verifies the PyJWT bearer
+token (HS256, `AUTH_SECRET_KEY`, exp claim) and each protected route
+passes the resulting user_id into the graph state via
+`require_matching_user` (supplied id for another student → 403). The
+graphs/services still receive a plain `user_id` string exactly as before,
+so assistant/practice/memory/adaptive behaviour is identical — only its
+source changed (token, not client claim). Practice generation additionally
+accepts an optional student-chosen `session_id` stored on questions and
+copied to assessments for honest per-session attribution.
+`AUTH_REQUIRED=false` (test suite only) makes `get_current_user` return
+None and routes fall back to the supplied user_id.
+
+## Phase 14 verification (no workflow change)
+
+Final testing/bug-fixing only: no graph, node, or endpoint behaviour was
+changed. Verified by the 173-test backend suite (Gemini stubbed), the
+frontend production build, and a live Atlas end-to-end run with a
+throwaway user (profile → feedback → memory → adaptive → sessions/
+compare, plus deterministic MCQ evaluation). Live Gemini generation
+(plan/assistant/practice) could not be verified end-to-end because the
+configured Google project returns `403 PERMISSION_DENIED` (billing);
+those paths return honest 502s, save nothing, and are covered by mocked
+tests. Stale "Phase 2 preview / arrives later" UI labels on the landing,
+dashboard, progress, sidebar and topbar were corrected to state plainly
+which pages use labelled sample data vs real records.
+
 ## Not implemented yet (future phases, by design)
 
 - Authentication

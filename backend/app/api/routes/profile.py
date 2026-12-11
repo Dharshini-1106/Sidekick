@@ -1,13 +1,16 @@
 """Student profile routes (Phase 5): POST/GET/PUT /api/profile...
 
-No login exists in this phase, so any caller who knows a user_id can
-read/update that demo profile. That is a known Phase 5 limitation —
-real authentication arrives in a later phase. Responses never expose
-MongoDB internals (_id), credentials, or raw database errors.
+Protected by bearer-token auth (see routes/auth.py): the effective
+user_id comes from the verified token, never from another client.
+With AUTH_REQUIRED=false (tests) the supplied user_id is used as before.
+Responses never expose MongoDB internals (_id), credentials, or raw
+database errors.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
 from pymongo.errors import PyMongoError
+
+from app.api.routes.auth import get_current_user, require_matching_user
 
 from app.db.mongodb import DatabaseConnectionError, mongo_manager
 from app.schemas.student_profile import (
@@ -53,7 +56,12 @@ def _database_unavailable() -> HTTPException:
 def create_student_profile(
     payload: StudentProfileCreate,
     collection=Depends(get_student_profiles_collection),
+    current_user=Depends(get_current_user),
 ):
+    # Auth on: profile is bound to the token user (supplied id must match).
+    effective_user_id = require_matching_user(current_user, payload.user_id)
+    if effective_user_id:
+        payload.user_id = effective_user_id
     try:
         document = create_profile(collection, payload)
     except ProfileAlreadyExists:
@@ -71,9 +79,11 @@ def create_student_profile(
     response_model=StudentProfileResponse,
     summary="Get a student profile",
 )
-def read_student_profile(user_id: str, collection=Depends(get_student_profiles_collection)):
+def read_student_profile(user_id: str, collection=Depends(get_student_profiles_collection),
+                         current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        document = get_profile(collection, user_id)
+        document = get_profile(collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise _database_unavailable()
     if document is None:
@@ -90,9 +100,11 @@ def replace_student_profile(
     user_id: str,
     payload: StudentProfileUpdate,
     collection=Depends(get_student_profiles_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        document = update_profile(collection, user_id, payload)
+        document = update_profile(collection, effective_user_id, payload)
     except (DatabaseConnectionError, PyMongoError):
         raise _database_unavailable()
     if document is None:

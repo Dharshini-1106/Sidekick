@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, RotateCcw, Send, User } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import { sendAssistantMessage } from "../services/api.js";
 import FeedbackForm from "../components/FeedbackForm.jsx";
 import MemoryAndFeedback from "../components/MemoryAndFeedback.jsx";
@@ -36,6 +36,7 @@ const INTENT_LABELS = {
 };
 
 export default function AssistantPage() {
+  const { userId, user } = useAuth();
   const [messages, setMessages] = useState([
     {
       role: "assistant",
@@ -67,7 +68,7 @@ export default function AssistantPage() {
     setInput("");
     setSending(true);
     try {
-      const reply = await sendAssistantMessage(DEV_USER_ID, text, sessionId);
+      const reply = await sendAssistantMessage(userId, text, sessionId);
       // The backend resolves/generates the session id; keep using it.
       if (reply.session_id) setSessionId(reply.session_id);
       if (reply.detected_topic) setLastTopic(reply.detected_topic);
@@ -229,9 +230,14 @@ export default function AssistantPage() {
           </button>
         </form>
         <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 10 }}>
-          Demo user <code>{DEV_USER_ID}</code> · session{" "}
+          Logged in as <strong>{user?.name}</strong> ({user?.email}) · session{" "}
           <code>{sessionId.slice(0, 8)}…</code> · “New conversation” starts a fresh
           session without deleting saved history.
+        </p>
+        <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 4 }}>
+          Live replies depend on the Gemini provider being reachable right now — a
+          configured API key alone does not guarantee connectivity. If generation
+          fails, you’ll see an honest error here and nothing is saved.
         </p>
       </section>
 

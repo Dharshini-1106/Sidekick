@@ -4,8 +4,8 @@ import {
   GraduationCap,
   History,
   LayoutDashboard,
+  LogOut,
   Map,
-  Sparkles,
   Target,
   TrendingUp,
   UserPlus,
@@ -23,7 +23,7 @@ const links = [
   { to: "/history", label: "Session History", icon: History },
 ];
 
-export default function Sidebar({ open, onNavigate }) {
+export default function Sidebar({ open, onNavigate, user, onLogout }) {
   return (
     <aside className={`sidebar ${open ? "open" : ""}`}>
       <NavLink to="/" className="brand" onClick={onNavigate}>
@@ -52,8 +52,17 @@ export default function Sidebar({ open, onNavigate }) {
       </nav>
 
       <div className="sidebar-foot">
-        <Sparkles size={16} aria-hidden /> Phase 2 UI preview — sample data
-        only. Backend features arrive in later phases.
+        {user ? (
+          <>
+            <p style={{ fontWeight: 600, marginBottom: 2 }}>{user.name}</p>
+            <p style={{ fontSize: "0.78rem", opacity: 0.8, marginBottom: 8 }}>{user.email}</p>
+            <button type="button" className="btn btn-secondary" onClick={onLogout} style={{ width: "100%" }}>
+              <LogOut size={15} /> Logout
+            </button>
+          </>
+        ) : (
+          "Please log in to use PrepMate AI."
+        )}
       </div>
     </aside>
   );

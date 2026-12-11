@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Bot,
@@ -9,9 +9,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import BackendNotice from "../components/BackendNotice.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
-// Landing page (route "/"). It lives OUTSIDE the sidebar layout and its
-// buttons open the Phase 2 UI preview (dashboard), not a working AI.
+// Landing page (route "/"). It lives OUTSIDE the sidebar layout; its
+// buttons open the live app pages (dashboard, assistant, etc.).
 const features = [
   {
     icon: Map,
@@ -41,6 +42,14 @@ const features = [
 ];
 
 export default function LandingPage() {
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/", { replace: true });
+  }
+
   return (
     <>
       <header className="landing-nav">
@@ -60,9 +69,23 @@ export default function LandingPage() {
           <Link to="/learning-plan">Learning Plan</Link>
           <Link to="/progress">Progress</Link>
         </nav>
-        <Link to="/dashboard" className="btn">
-          Open UI Preview <ArrowRight size={17} />
-        </Link>
+        {isAuthenticated && user ? (
+          <>
+            <span style={{ fontWeight: 600, marginLeft: 12 }}>{user.name}</span>
+            <button type="button" className="btn btn-secondary" onClick={handleLogout} style={{ marginLeft: 8 }}>
+              Logout
+            </button>
+          </>
+        ) : (
+          <>
+            <Link to="/login" className="btn btn-secondary" style={{ marginLeft: 12 }}>
+              Login
+            </Link>
+            <Link to="/register" className="btn" style={{ marginLeft: 8 }}>
+              Register <ArrowRight size={17} />
+            </Link>
+          </>
+        )}
       </header>
 
       <main>
@@ -78,22 +101,22 @@ export default function LandingPage() {
           </p>
           <div className="hero-actions">
             <Link to="/dashboard" className="btn">
-              View the Phase 2 UI Preview <ArrowRight size={17} />
+              Open your Dashboard <ArrowRight size={17} />
             </Link>
             <Link to="/assistant" className="btn btn-secondary">
-              See the Assistant Layout
+              Try the Learning Assistant
             </Link>
           </div>
           <p style={{ marginTop: 18 }}>
-            <BackendNotice phaseText="The assistant, plans and practice connect to the backend in Phases 5–10." />
+            <BackendNotice phaseText="Onboarding, learning plan, assistant, practice, feedback/memory, adaptive learning and session history use the real backend and MongoDB records." />
           </p>
         </section>
 
         <section className="section">
-          <h2>What PrepMate AI will do</h2>
+          <h2>What PrepMate AI does</h2>
           <p className="section-sub">
-            Every feature below is being built phase by phase. This page is the
-            Phase 2 design preview — nothing here calls an AI model yet.
+            These features are live in the app and work from your saved profile,
+            feedback, practice attempts and sessions.
           </p>
           <div className="grid grid-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
             {features.map(({ icon: Icon, title, text }) => (

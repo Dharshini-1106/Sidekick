@@ -4,6 +4,34 @@
 export const apiBaseUrl =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
 
+// Bearer-token storage (backend-issued JWT). Only the token lives in
+// localStorage — never passwords or secrets.
+const TOKEN_KEY = "prepmate_token";
+
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_KEY) || "";
+}
+
+export function setAuthToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+// On a 401 from a protected API (expired/invalid token), drop the stored
+// token and send the student to login. Auth endpoints themselves are
+// excluded so login errors surface as form messages instead of loops.
+function handleUnauthorized(path) {
+  if (path.startsWith("/auth/") || !getAuthToken()) return;
+  clearAuthToken();
+  if (window.location.pathname !== "/login") {
+    window.location.assign("/login");
+  }
+}
+
 // Turn a failed HTTP response into a readable Error for the page to show.
 // FastAPI error bodies look like {detail: "message"} or, for validation,
 // {detail: [{loc, msg}, ...]} — both are handled here.
@@ -27,14 +55,37 @@ async function parseError(response) {
 }
 
 async function requestJson(path, options = {}) {
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  const token = getAuthToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+  const response = await fetch(`${apiBaseUrl}${path}`, { ...options, headers });
   if (!response.ok) {
+    if (response.status === 401) handleUnauthorized(path);
     throw await parseError(response);
   }
   return response.json();
+}
+
+// Authentication APIs (register/login return a bearer token + user).
+export function registerUser(name, email, password) {
+  return requestJson("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password }),
+  });
+}
+
+export function loginUser(email, password) {
+  return requestJson("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function getMe() {
+  return requestJson("/auth/me");
 }
 
 // Phase 5 profile APIs (real calls to FastAPI + MongoDB).
@@ -94,11 +145,12 @@ export function sendAssistantMessage(userId, message, sessionId) {
 // Phase 10 practice APIs (real calls; questions are generated + saved by
 // the backend, answers are never revealed before submission, and every
 // submission is evaluated and saved as an assessment result).
-export function generatePractice(userId, topic, difficulty, questionType, count) {
+export function generatePractice(userId, topic, difficulty, questionType, count, sessionId = null) {
   return requestJson("/practice/generate", {
     method: "POST",
     body: JSON.stringify({
       user_id: userId,
+      session_id: sessionId || null,
       topic,
       difficulty,
       question_type: questionType,

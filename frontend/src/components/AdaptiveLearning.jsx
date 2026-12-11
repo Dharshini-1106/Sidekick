@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Target } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import { getAdaptiveRecommendations } from "../services/api.js";
 
 // Adaptive Learning display (Phase 12): shows ONLY recommendations the
@@ -27,6 +27,7 @@ function evidenceLine(evidence) {
 }
 
 export default function AdaptiveLearning({ refreshKey = 0 }) {
+  const { userId } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -34,7 +35,7 @@ export default function AdaptiveLearning({ refreshKey = 0 }) {
   const load = useCallback(async () => {
     setError("");
     try {
-      setData(await getAdaptiveRecommendations(DEV_USER_ID));
+      setData(await getAdaptiveRecommendations(userId));
     } catch (err) {
       setError(err.message || "Could not load adaptive recommendations.");
     } finally {

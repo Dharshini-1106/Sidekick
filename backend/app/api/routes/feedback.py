@@ -15,6 +15,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo.errors import PyMongoError
 
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.db.mongodb import DatabaseConnectionError, mongo_manager
 from app.schemas.feedback import (
     FeedbackListResponse,
@@ -90,12 +91,16 @@ def submit_feedback(
     feedback_collection=Depends(get_feedback_collection),
     preferences_collection=Depends(get_learning_preferences_collection),
     memory_collection=Depends(get_long_term_memory_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
+    payload_dict = payload.model_dump()
+    payload_dict["user_id"] = effective_user_id
     try:
-        document = save_feedback(feedback_collection, payload.model_dump())
+        document = save_feedback(feedback_collection, payload_dict)
         # Same single code path as manual refresh: replay all stored
         # feedback -> recompute preferences -> rebuild memory summary.
-        refresh_memory(feedback_collection, preferences_collection, memory_collection, payload.user_id)
+        refresh_memory(feedback_collection, preferences_collection, memory_collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
     return _to_feedback(document)
@@ -110,13 +115,15 @@ def read_feedback(
     user_id: str,
     limit: int = Query(default=20, ge=1, le=100),
     collection=Depends(get_feedback_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        documents = list_feedback(collection, user_id, limit=limit)
+        documents = list_feedback(collection, effective_user_id, limit=limit)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
     return FeedbackListResponse(
-        user_id=user_id,
+        user_id=effective_user_id,
         count=len(documents),
         feedback=[_to_feedback(doc) for doc in documents],
     )
@@ -127,12 +134,14 @@ def read_feedback(
     response_model=MemoryResponse,
     summary="Get the student's long-term learning memory",
 )
-def read_memory(user_id: str, collection=Depends(get_long_term_memory_collection)):
+def read_memory(user_id: str, collection=Depends(get_long_term_memory_collection),
+                current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        document = get_memory(collection, user_id)
+        document = get_memory(collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
-    return _to_memory(user_id, document)
+    return _to_memory(effective_user_id, document)
 
 
 @router.post(
@@ -145,9 +154,11 @@ def refresh_user_memory(
     feedback_collection=Depends(get_feedback_collection),
     preferences_collection=Depends(get_learning_preferences_collection),
     memory_collection=Depends(get_long_term_memory_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        document = refresh_memory(feedback_collection, preferences_collection, memory_collection, user_id)
+        document = refresh_memory(feedback_collection, preferences_collection, memory_collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
-    return _to_memory(user_id, document)
+    return _to_memory(effective_user_id, document)

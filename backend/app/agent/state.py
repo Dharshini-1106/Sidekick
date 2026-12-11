@@ -109,6 +109,9 @@ class PracticeState(TypedDict):
     """
 
     user_id: str
+    # Optional real session the generated questions belong to (chosen by
+    # the student from their own sessions); "" = not linked to a session.
+    session_id: str
     # generation inputs
     topic: str
     difficulty: str  # requested: easy|medium|hard|adaptive

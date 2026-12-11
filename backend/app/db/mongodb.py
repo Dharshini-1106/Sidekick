@@ -38,7 +38,10 @@ COLLECTIONS = [
 # Format: collection -> list of (keys, extra create_index options).
 COLLECTION_INDEXES: dict[str, list[tuple[dict, dict]]] = {
     # One user_id per login identity / profile / preference / memory doc.
-    "users": [({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True})],
+    "users": [
+        ({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True}),
+        ({"email": ASCENDING}, {"name": "idx_email", "unique": True}),
+    ],
     "student_profiles": [({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True})],
     "learning_preferences": [({"user_id": ASCENDING}, {"name": "idx_user_id", "unique": True})],
     "learning_plans": [({"user_id": ASCENDING}, {"name": "idx_user_id"})],

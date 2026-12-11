@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Brain, RefreshCw, Star } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import { getFeedback, getMemory, refreshMemory } from "../services/api.js";
 import { FEEDBACK_CATEGORY_LABELS } from "./FeedbackForm.jsx";
 
@@ -13,6 +13,7 @@ function stars(rating) {
 }
 
 export default function MemoryAndFeedback({ refreshKey = 0 }) {
+  const { userId } = useAuth();
   const [memory, setMemory] = useState(null);
   const [feedback, setFeedback] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,8 +24,8 @@ export default function MemoryAndFeedback({ refreshKey = 0 }) {
     setError("");
     try {
       const [memoryData, feedbackData] = await Promise.all([
-        getMemory(DEV_USER_ID),
-        getFeedback(DEV_USER_ID, 20),
+        getMemory(userId),
+        getFeedback(userId, 20),
       ]);
       setMemory(memoryData);
       setFeedback(feedbackData.feedback || []);
@@ -44,7 +45,7 @@ export default function MemoryAndFeedback({ refreshKey = 0 }) {
     setRefreshing(true);
     setError("");
     try {
-      await refreshMemory(DEV_USER_ID);
+      await refreshMemory(userId);
       await load();
     } catch (err) {
       setError(err.message || "Could not refresh your memory. Please try again.");

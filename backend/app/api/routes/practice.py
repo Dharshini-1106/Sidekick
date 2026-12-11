@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pymongo.errors import PyMongoError
 
 from app.agent.graph import build_practice_evaluation_graph, build_practice_generation_graph
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.db.mongodb import DatabaseConnectionError, mongo_manager
 from app.schemas.practice import (
     GeneratePracticeRequest,
@@ -74,6 +75,7 @@ def _raise_for_practice_error(result: dict):
 def _practice_state(**overrides):
     state = {
         "user_id": "",
+        "session_id": "",
         "topic": "",
         "difficulty": "medium",
         "resolved_difficulty": "",
@@ -111,11 +113,14 @@ def _invoke(graph, state, failure_detail: str) -> dict:
     status_code=201,
     summary="Generate and save practice questions",
 )
-def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practice_generation_graph)):
+def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practice_generation_graph),
+                      current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
     result = _invoke(
         graph,
         _practice_state(
-            user_id=payload.user_id,
+            user_id=effective_user_id,
+            session_id=payload.session_id or "",
             topic=payload.topic,
             difficulty=payload.difficulty,
             question_type=payload.question_type,
@@ -124,7 +129,7 @@ def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practi
         "The AI could not generate valid practice questions. Please try again.",
     )
     return GeneratePracticeResponse(
-        user_id=payload.user_id,
+        user_id=effective_user_id,
         topic=payload.topic,
         # Phase 12: report the RESOLVED difficulty actually used (manual
         # choice, or adaptive recommendation / Medium fallback) + why.
@@ -142,11 +147,13 @@ def generate_practice(payload: GeneratePracticeRequest, graph=Depends(get_practi
     status_code=201,
     summary="Submit an answer and get verified evaluation",
 )
-def submit_practice_answer(payload: SubmitPracticeAnswerRequest, graph=Depends(get_practice_evaluation_graph)):
+def submit_practice_answer(payload: SubmitPracticeAnswerRequest, graph=Depends(get_practice_evaluation_graph),
+                           current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, payload.user_id)
     result = _invoke(
         graph,
         _practice_state(
-            user_id=payload.user_id,
+            user_id=effective_user_id,
             question_id=payload.question_id,
             answer=payload.answer,
         ),
@@ -154,7 +161,7 @@ def submit_practice_answer(payload: SubmitPracticeAnswerRequest, graph=Depends(g
     )
     document = (result.get("result") or {}).get("saved_document") or {}
     return PracticeEvaluationResponse(
-        user_id=payload.user_id,
+        user_id=effective_user_id,
         question_id=document.get("question_id", payload.question_id),
         topic=document.get("topic", ""),
         difficulty=document.get("difficulty", ""),
@@ -176,13 +183,15 @@ def submit_practice_answer(payload: SubmitPracticeAnswerRequest, graph=Depends(g
     response_model=PracticeHistoryResponse,
     summary="Get this student's recent practice attempts",
 )
-def read_practice_history(user_id: str, collection=Depends(get_assessment_results_collection)):
+def read_practice_history(user_id: str, collection=Depends(get_assessment_results_collection),
+                          current_user=Depends(get_current_user)):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
-        documents = get_history(collection, user_id)
+        documents = get_history(collection, effective_user_id)
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
     return PracticeHistoryResponse(
-        user_id=user_id,
+        user_id=effective_user_id,
         total_attempts=len(documents),
         results=[
             {

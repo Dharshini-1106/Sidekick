@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pymongo.errors import PyMongoError
 
+from app.api.routes.auth import get_current_user, require_matching_user
 from app.api.routes.feedback import (
     get_feedback_collection,
     get_learning_preferences_collection,
@@ -40,10 +41,12 @@ def read_adaptive_recommendations(
     memory_collection=Depends(get_long_term_memory_collection),
     assessments_collection=Depends(get_assessment_results_collection),
     feedback_collection=Depends(get_feedback_collection),
+    current_user=Depends(get_current_user),
 ):
+    effective_user_id = require_matching_user(current_user, user_id)
     try:
         result = build_recommendations_for_user(
-            preferences_collection, memory_collection, assessments_collection, feedback_collection, user_id
+            preferences_collection, memory_collection, assessments_collection, feedback_collection, effective_user_id
         )
     except (DatabaseConnectionError, PyMongoError):
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")

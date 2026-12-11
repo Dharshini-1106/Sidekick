@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes.adaptive import router as adaptive_router
 from app.api.routes.agent import router as agent_router
 from app.api.routes.assistant import router as assistant_router
+from app.api.routes.auth import router as auth_router
 from app.api.routes.ai import router as ai_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.health import router as health_router
@@ -109,6 +110,9 @@ app.include_router(feedback_router)
 app.include_router(adaptive_router)
 # Phase 13: session history + Session 1 vs Session 5 comparison.
 app.include_router(sessions_router)
+# Authentication: register / login / me (all user-specific routes above
+# additionally require a verified bearer token via get_current_user).
+app.include_router(auth_router)
 
 
 @app.exception_handler(DatabaseConnectionError)

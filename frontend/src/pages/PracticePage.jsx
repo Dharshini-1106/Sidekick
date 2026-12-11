@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronRight, History, RotateCcw, Send, Target, XCircle } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import {
   generatePractice,
   getPracticeHistory,
+  getSessionHistory,
   submitPracticeAnswer,
 } from "../services/api.js";
 import FeedbackForm from "../components/FeedbackForm.jsx";
@@ -40,11 +41,17 @@ function fmtMarks(n) {
 }
 
 export default function PracticePage() {
+  const { userId } = useAuth();
   // Setup choices
   const [topic, setTopic] = useState("SQL");
   const [difficulty, setDifficulty] = useState("medium");
   const [questionType, setQuestionType] = useState("mcq");
   const [count, setCount] = useState(3);
+  // Optional REAL session to link this practice set to (chosen by the
+  // student from their own sessions). Empty = unlinked practice; the
+  // backend never infers a session for attempts.
+  const [linkSessionId, setLinkSessionId] = useState("");
+  const [linkedSessions, setLinkedSessions] = useState([]);
 
   // Session state: "setup" -> "playing" -> "done"
   const [phase, setPhase] = useState("setup");
@@ -72,7 +79,7 @@ export default function PracticePage() {
     setHistoryLoading(true);
     setHistoryError("");
     try {
-      const data = await getPracticeHistory(DEV_USER_ID);
+      const data = await getPracticeHistory(userId);
       setHistory(data.results || []);
     } catch (err) {
       setHistoryError(err.message || "Could not load your practice history.");
@@ -85,6 +92,20 @@ export default function PracticePage() {
     loadHistory();
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    getSessionHistory(userId)
+      .then((data) => {
+        if (!cancelled) setLinkedSessions(data.sessions || []);
+      })
+      .catch(() => {
+        if (!cancelled) setLinkedSessions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
   async function handleGenerate(e) {
     e.preventDefault();
     if (generating) return;
@@ -96,11 +117,12 @@ export default function PracticePage() {
     setGenerating(true);
     try {
       const data = await generatePractice(
-        DEV_USER_ID,
+        userId,
         topic.trim(),
         difficulty,
         questionType,
-        Number(count)
+        Number(count),
+        linkSessionId || null
       );
       setQuestions(data.questions || []);
       setResults([]);
@@ -139,7 +161,7 @@ export default function PracticePage() {
     setError("");
     setEvaluating(true);
     try {
-      const evaluation = await submitPracticeAnswer(DEV_USER_ID, current.question_id, answer);
+      const evaluation = await submitPracticeAnswer(userId, current.question_id, answer);
       setLastResult(evaluation);
       setResults((prev) => [...prev, evaluation]);
     } catch (err) {
@@ -265,6 +287,21 @@ export default function PracticePage() {
                   <option value={1}>1</option>
                   <option value={3}>3</option>
                   <option value={5}>5</option>
+                </select>
+              </label>
+              <label className="field">
+                Link to a session (optional)
+                <select
+                  value={linkSessionId}
+                  onChange={(e) => setLinkSessionId(e.target.value)}
+                  disabled={generating || linkedSessions.length === 0}
+                >
+                  <option value="">Not linked to a session</option>
+                  {linkedSessions.map((s) => (
+                    <option key={s.session_id} value={s.session_id}>
+                      Session {s.session_number} — {s.topics_covered?.join(", ") || "no topics yet"}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>

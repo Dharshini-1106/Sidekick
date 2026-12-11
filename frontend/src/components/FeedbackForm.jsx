@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Send, Star } from "lucide-react";
-import { DEV_USER_ID } from "../context/StudentContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 import { submitFeedback } from "../services/api.js";
 
 // Shared feedback form (Phase 11) used on the Assistant and Practice pages.
@@ -24,6 +24,7 @@ export default function FeedbackForm({
   sessionId = null,
   onSubmitted = null,
 }) {
+  const { userId } = useAuth();
   const [category, setCategory] = useState(fixedCategory || categories[0].value);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
@@ -53,7 +54,7 @@ export default function FeedbackForm({
     setSuccess("");
     setSubmitting(true);
     try {
-      await submitFeedback(DEV_USER_ID, {
+      await submitFeedback(userId, {
         category,
         rating,
         comment: comment.trim(),

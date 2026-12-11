@@ -1,14 +1,14 @@
 import { Info } from "lucide-react";
 
-// Honest "not connected yet" banner. Every Phase 2 page that will later
-// talk to the backend uses this, so nobody mistakes sample UI for live AI.
+// Honest labelling banner (updated Phase 14): sample figures on preview
+// pages are layout data only and are never presented as real records.
 export default function BackendNotice({ phaseText }) {
   return (
     <div className="notice" role="note">
       <Info size={19} />
       <p>
-        <strong>UI preview only.</strong> {phaseText} Sample data is shown for
-        design purposes — no backend, database or AI call is made in Phase 2.
+        <strong>Please note:</strong> {phaseText} Anything labelled “sample” is
+        design layout data — it is not your real record.
       </p>
     </div>
   );

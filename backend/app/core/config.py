@@ -103,3 +103,40 @@ def is_gemini_configured(api_key: str | None = None) -> bool:
     """True only when a real (non-placeholder) API key is present."""
     value = get_gemini_api_key() if api_key is None else api_key.strip()
     return bool(value) and value != GEMINI_API_KEY_PLACEHOLDER
+
+
+# --------------------------------------------------------------------- auth
+
+AUTH_SECRET_PLACEHOLDER = "change-me-to-a-long-random-secret"
+DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 1440  # 24 hours
+
+
+def get_auth_secret() -> str:
+    """JWT signing secret from the environment (backend/.env only, never committed)."""
+    return os.getenv("AUTH_SECRET_KEY", "").strip()
+
+
+def is_auth_configured() -> bool:
+    """True only with a real (non-placeholder) AUTH_SECRET_KEY."""
+    secret = get_auth_secret()
+    return bool(secret) and secret != AUTH_SECRET_PLACEHOLDER
+
+
+def get_access_token_expire_minutes() -> int:
+    """Token lifetime in minutes (ACCESS_TOKEN_EXPIRE_MINUTES, default 24h)."""
+    try:
+        minutes = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "") or DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    except ValueError:
+        return DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
+    return minutes if minutes > 0 else DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
+
+
+def auth_required() -> bool:
+    """Authentication is ON unless AUTH_REQUIRED is explicitly false.
+
+    Secure by default: unset/anything else means tokens are required.
+    The test suite sets AUTH_REQUIRED=false centrally (conftest) because
+    existing feature tests inject fake collections per user_id; auth
+    tests re-enable it to verify real token enforcement.
+    """
+    return os.getenv("AUTH_REQUIRED", "").strip().lower() not in ("false", "0", "no")

@@ -582,6 +582,7 @@ def make_generate_and_save_practice_node(gemini_service, questions_provider):
                 resolved,
                 state.get("question_type", "mcq"),
                 generated,
+                session_id=state.get("session_id") or None,
             )
         except (DatabaseConnectionError, PyMongoError):
             return {"questions": [], "error": "database_unavailable"}

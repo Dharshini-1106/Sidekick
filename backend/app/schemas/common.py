@@ -27,3 +27,7 @@ class HealthResponse(BaseModel):
     app: str
     version: str
     database: str
+    # Honest provider/auth signals (no secrets): `gemini_configured` only
+    # means a key is present — it does NOT prove live connectivity.
+    gemini_configured: bool = False
+    auth_required: bool = True

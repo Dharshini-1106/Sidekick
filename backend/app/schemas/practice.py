@@ -36,12 +36,16 @@ class GeneratePracticeRequest(BaseModel):
     """Input for POST /api/practice/generate."""
 
     user_id: str = Field(min_length=1, max_length=100)
+    # Optional: link generated questions (and their future assessments) to
+    # one of the student's real sessions. Null/blank = unlinked (previous
+    # behaviour); never inferred or fabricated.
+    session_id: str | None = Field(default=None, max_length=100)
     topic: str = Field(min_length=1, max_length=100)
     difficulty: RequestDifficulty = "medium"
     question_type: QuestionType = "mcq"
     count: int = Field(default=3, ge=1, le=MAX_QUESTIONS_PER_SET)
 
-    @field_validator("user_id", "topic", mode="before")
+    @field_validator("user_id", "topic", "session_id", mode="before")
     @classmethod
     def _trim_request(cls, value):
         return _trim(value)

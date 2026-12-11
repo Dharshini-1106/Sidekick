@@ -9,7 +9,21 @@ Interactive docs while the backend runs: `http://127.0.0.1:8000/docs`.
 | Endpoint | Description |
 |---|---|
 | `GET /` | Backend running message |
-| `GET /api/health` | App + MongoDB status (`healthy`/`degraded`, `connected`/`not_configured`/`unavailable`) |
+| `GET /api/health` | App + MongoDB status (`healthy`/`degraded`, `connected`/`not_configured`/`unavailable`), plus `gemini_configured` (key present only — NOT proof of live connectivity) and `auth_required` booleans |
+| `POST /api/auth/register` | Body `{"name","email","password"}` (password ≥8 chars, email validated + unique case-insensitively) → 201 `{access_token, token_type:"bearer", expires_in_minutes, user:{user_id,name,email}}`. Password stored bcrypt-hashed. Errors: 409 email already registered, 422 validation, 503 DB/auth not configured. |
+| `POST /api/auth/login` | Body `{"email","password"}` → same token shape. Wrong password AND unknown email both return the identical generic 401 `Invalid email or password.` |
+| `GET /api/auth/me` | Bearer token required → `{user_id, name, email}` of the token owner. 401 missing/invalid/expired token. |
+
+**Protected APIs:** every user-specific endpoint below (profile, learning
+plan, assistant, practice, feedback, memory, adaptive, sessions, plus
+`/api/ai/generate` and `/api/agent`) requires `Authorization: Bearer <JWT>`.
+The effective `user_id` comes from the verified token: supplying another
+student's id in path/body returns 403, a missing/invalid/expired token
+returns 401. Tokens expire after `ACCESS_TOKEN_EXPIRE_MINUTES`
+(default 1440) and are signed with backend-only `AUTH_SECRET_KEY`.
+`AUTH_REQUIRED=false` disables enforcement — used only by the automated
+test suite (tests/conftest.py); never set it in a real deployment `.env`.
+No endpoint returns passwords, hashes, or the signing secret.
 
 ## Phase 5 – Student profile (MongoDB `student_profiles`, one per `user_id`)
 
@@ -186,7 +200,7 @@ when present (missing profile/plan still generates from the requested topic).
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/practice/generate` | Body `{"user_id":"...","topic":"SQL","difficulty":"easy|medium|hard|adaptive","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty (difficulty actually used), difficulty_selection:"manual|adaptive", difficulty_reason, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. `difficulty:"adaptive"` (Phase 12) resolves from the student's real history (see below); an explicit easy/medium/hard always wins. Errors: 503 Gemini not configured / DB down (incl. adaptive lookup failure — nothing generated), 502 Gemini failure or invalid/incomplete AI questions, 422 validation. |
+| `POST /api/practice/generate` | Body `{"user_id":"...","session_id":"<optional real session id>|null","topic":"SQL","difficulty":"easy|medium|hard|adaptive","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty (difficulty actually used), difficulty_selection:"manual|adaptive", difficulty_reason, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. Optional `session_id` (student-chosen from their own sessions in the UI) is stored on the questions and copied to their assessments, so Session History can attribute those attempts to that session; omitted/null = unlinked (never inferred). `difficulty:"adaptive"` (Phase 12) resolves from the student's real history (see below); an explicit easy/medium/hard always wins. Errors: 503 Gemini not configured / DB down (incl. adaptive lookup failure — nothing generated), 502 Gemini failure or invalid/incomplete AI questions, 422 validation. |
 | `POST /api/practice/submit` | Body `{"user_id":"...","question_id":"...","answer":"..."}` (MCQ answer = exact option text) → 201 `{…, submitted_answer, is_correct, marks_awarded, max_marks, feedback, correct_answer, explanation, key_concepts_covered[], missing_points[]}`. Errors: 404 question not found for this user, 422 answer not among MCQ options / validation, 503 Gemini not configured / DB down, 502 Gemini failure or invalid evaluation (nothing saved). |
 | `GET /api/practice/{user_id}/history` | Newest-first attempts (max 50): `{user_id, total_attempts, results:[{question_id, topic, difficulty, question_type, submitted_answer, is_correct, marks_awarded, max_marks, feedback}]}`. Unknown user → 200 with empty list. |
 
