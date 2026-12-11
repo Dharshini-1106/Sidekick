@@ -1,17 +1,3 @@
-"""OPTIONAL real MongoDB Atlas connection test (read-only).
-
-This file is intentionally separate from the mocked unit tests in
-test_database.py. It is SKIPPED during normal test runs.
-
-To run it yourself (needs real credentials in backend/.env):
-    $env:RUN_ATLAS_TESTS = "1"
-    python -m pytest tests/test_mongodb_atlas.py -v
-    $env:RUN_ATLAS_TESTS = "0"
-
-It only pings the cluster and lists collection names — it creates,
-writes, and deletes nothing.
-"""
-
 import os
 
 import pytest

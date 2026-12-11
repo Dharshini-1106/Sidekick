@@ -1,5 +1,3 @@
-"""Phase 10 practice tests — fake collections + stub AI provider, no real DB/key."""
-
 import copy
 import json
 from datetime import datetime, timezone

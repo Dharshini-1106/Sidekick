@@ -1,13 +1,3 @@
-"""Phase 13 session history / comparison tests — fake collections only.
-
-Seeds mirror the REAL document shapes written by Phases 9-12
-(learning_sessions snapshots, messages, feedback with session_id,
-assessment_results with backend-computed marks) and assert the API
-reports exactly what was stored: missing sessions/feedback/attempts/
-guidance stay empty or unavailable, users never see each other's data,
-and Session 1 vs 5 changes cite the stored evidence.
-"""
-
 import copy
 from datetime import datetime, timedelta, timezone
 

@@ -1,10 +1,3 @@
-"""Phase 5 profile API tests — mocked collection, NO real MongoDB touched.
-
-The routes get their collection through the `get_student_profiles_collection`
-dependency. Here we override that dependency with an in-memory fake, keeping
-the same tiny surface the service uses: find_one / insert_one / update_one.
-"""
-
 import copy
 
 import pytest

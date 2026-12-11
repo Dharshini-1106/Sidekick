@@ -1,10 +1,3 @@
-"""Phase 3 backend tests.
-
-TestClient acts like a tiny in-process browser: it calls our FastAPI app
-directly (no real network server needed) and lets us assert on the
-status code, JSON body, and CORS headers.
-"""
-
 from fastapi.testclient import TestClient
 
 from app.core.config import APP_NAME, APP_VERSION, get_cors_origins

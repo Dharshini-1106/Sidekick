@@ -1,13 +1,3 @@
-"""Gemini service + AI-provider factory tests — mocked client, no network.
-
-Service tests inject a fake `google-genai` client factory. The factory
-tests verify AI_PROVIDER selection (gemini vs openrouter default).
-A separate optional live test lives in test_gemini_live.py (skipped
-unless RUN_GEMINI_TESTS=1 and a real key is configured).
-"Nothing saved after AI failure" for plan/assistant/practice flows is
-covered by the feature suites using stub AI services.
-"""
-
 import pytest
 
 from app.core.config import (

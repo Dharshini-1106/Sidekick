@@ -1,5 +1,3 @@
-"""Phase 11 feedback + memory tests — fake collections + stub AI provider."""
-
 import copy
 from datetime import datetime, timezone
 

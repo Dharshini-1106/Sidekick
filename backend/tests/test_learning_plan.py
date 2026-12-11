@@ -1,5 +1,3 @@
-"""Phase 8 learning-plan tests — fake collections + stub AI provider, no real DB/key."""
-
 import copy
 import json
 

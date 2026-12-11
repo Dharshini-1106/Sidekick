@@ -1,14 +1,3 @@
-"""Phase 15 OpenRouter tests — mocked HTTP transport, NO real key/network.
-
-Service tests inject an `httpx.MockTransport` into OpenRouterService.
-Endpoint tests override the `get_ai_service` dependency with a
-stub. A separate optional live test lives in test_openrouter_live.py
-(skipped unless RUN_OPENROUTER_TESTS=1 and a real key is configured).
-"Nothing saved after AI failure" behaviour for plan/assistant/practice
-flows is covered by the existing feature suites (test_learning_plan,
-test_assistant, test_practice) using stub AI services.
-"""
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
