@@ -63,12 +63,12 @@ def _raise_for_plan_error(result: dict):
         )
     if error == "deadline_missing":
         raise HTTPException(status_code=400, detail=result.get("follow_up_question") or "Please provide your preparation duration in weeks.")
-    if error == "gemini_not_configured":
+    if error == "ai_not_configured":
         raise HTTPException(
             status_code=503,
-            detail="AI service is not configured. Set GEMINI_API_KEY in backend/.env on the server.",
+            detail="AI service is not configured. Set OPENROUTER_API_KEY or GEMINI_API_KEY (per AI_PROVIDER) in backend/.env on the server.",
         )
-    if error in ("gemini_failed", "invalid_ai_output"):
+    if error in ("ai_failed", "invalid_ai_output"):
         raise HTTPException(
             status_code=502,
             detail="The AI could not generate a valid learning plan. Please try again.",

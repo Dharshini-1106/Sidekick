@@ -1,4 +1,4 @@
-"""Phase 8 learning-plan tests — fake collections + stub Gemini, no real DB/key."""
+"""Phase 8 learning-plan tests — fake collections + stub AI provider, no real DB/key."""
 
 import copy
 import json
@@ -12,7 +12,7 @@ from app.api.routes.learning_plan import (
     get_learning_plans_collection,
 )
 from app.main import app
-from app.services.gemini_service import GeminiNotConfigured, GeminiRequestError
+from app.services.openrouter_service import OpenRouterNotConfigured, OpenRouterRequestError
 
 client = TestClient(app)
 
@@ -95,7 +95,7 @@ class FakePlansCollection:
                 return
 
 
-class StubGemini:
+class StubAI:
     def __init__(self, text=None, error=None):
         self.text = text if text is not None else json.dumps(VALID_PLAN_JSON)
         self.error = error
@@ -110,14 +110,14 @@ class StubGemini:
 
 @pytest.fixture
 def plan_env():
-    """Wire fake collections + stub Gemini into the plan endpoints."""
+    """Wire fake collections + stub AI provider into the plan endpoints."""
     env = {
         "profiles": FakeProfileCollection(profiles=[PROFILE]),
         "plans": FakePlansCollection(),
-        "stub": StubGemini(),
+        "stub": StubAI(),
     }
     graph = build_learning_plan_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: env["profiles"],
         plans_collection_provider=lambda: env["plans"],
     )
@@ -176,12 +176,12 @@ def test_generate_without_duration_asks_follow_up(plan_env):
 
     assert response.status_code == 400
     assert "how many weeks" in response.json()["detail"].lower()
-    assert plan_env["stub"].prompts == []  # Gemini not called, nothing guessed
+    assert plan_env["stub"].prompts == []  # AI provider not called, nothing guessed
     assert plan_env["plans"].documents == []
 
 
-def test_generate_gemini_not_configured_returns_503(plan_env):
-    plan_env["stub"].error = GeminiNotConfigured("no key")
+def test_generate_ai_not_configured_returns_503(plan_env):
+    plan_env["stub"].error = OpenRouterNotConfigured("no key")
 
     response = generate()
 
@@ -189,8 +189,8 @@ def test_generate_gemini_not_configured_returns_503(plan_env):
     assert plan_env["plans"].documents == []
 
 
-def test_generate_gemini_failure_returns_502(plan_env):
-    plan_env["stub"].error = GeminiRequestError("provider down")
+def test_generate_ai_failure_returns_502(plan_env):
+    plan_env["stub"].error = OpenRouterRequestError("provider down")
 
     response = generate()
 

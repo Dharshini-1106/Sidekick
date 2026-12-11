@@ -94,7 +94,7 @@ app.add_middleware(
 app.include_router(health_router)
 # Phase 5: student onboarding/profile routes under /api/profile.
 app.include_router(profile_router)
-# Phase 6: Gemini connectivity test under /api/ai (backend only).
+# Phase 15: OpenRouter connectivity test + status under /api/ai (backend only).
 app.include_router(ai_router)
 # Phase 7: first LangGraph agent turn under /api/agent/chat.
 app.include_router(agent_router)

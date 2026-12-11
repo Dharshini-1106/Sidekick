@@ -1,27 +1,29 @@
-"""Phase 6 Gemini tests — mocked client, NO real API key or network needed.
+"""Gemini service + AI-provider factory tests — mocked client, no network.
 
-Service tests inject a fake client factory. Endpoint tests override the
-`get_gemini_service` dependency with a stub. A separate optional live
-test lives in test_gemini_live.py (skipped unless RUN_GEMINI_TESTS=1).
+Service tests inject a fake `google-genai` client factory. The factory
+tests verify AI_PROVIDER selection (gemini vs openrouter default).
+A separate optional live test lives in test_gemini_live.py (skipped
+unless RUN_GEMINI_TESTS=1 and a real key is configured).
+"Nothing saved after AI failure" for plan/assistant/practice flows is
+covered by the feature suites using stub AI services.
 """
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core.config import (
     DEFAULT_GEMINI_MODEL,
+    get_ai_provider,
     get_gemini_model,
     is_gemini_configured,
 )
-from app.main import app
+from app.services.ai_service import get_ai_service
 from app.services.gemini_service import (
     GeminiNotConfigured,
     GeminiRequestError,
     GeminiService,
-    get_gemini_service,
 )
+from app.services.openrouter_service import OpenRouterService
 
-client = TestClient(app)
 FAKE_KEY = "fake-test-key-not-a-real-secret"
 
 
@@ -33,9 +35,10 @@ class FakeResponse:
 
 
 class FakeModels:
-    def __init__(self, text="Hello from fake Gemini", error=None):
+    def __init__(self, text="Hello from fake Gemini", error=None, listed=None):
         self.text = text
         self.error = error
+        self.listed = listed
         self.calls = []
 
     def generate_content(self, *, model, contents):
@@ -43,6 +46,11 @@ class FakeModels:
         if self.error is not None:
             raise self.error
         return FakeResponse(self.text)
+
+    def list(self):
+        if self.error is not None:
+            raise self.error
+        return [type("M", (), {"name": name}) for name in (self.listed or [])]
 
 
 class FakeClient:
@@ -71,12 +79,39 @@ def test_gemini_config_defaults(monkeypatch):
 
     assert is_gemini_configured() is False
     assert get_gemini_model() == DEFAULT_GEMINI_MODEL
+    # gemini-2.5-flash is retired for new users (404) — default must differ
+    assert DEFAULT_GEMINI_MODEL == "gemini-3.5-flash-lite"
 
 
 def test_gemini_config_placeholder_is_not_configured():
     assert is_gemini_configured("your_gemini_api_key_here") is False
     assert is_gemini_configured("") is False
     assert is_gemini_configured(FAKE_KEY) is True
+
+
+def test_ai_provider_selection(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    assert get_ai_provider() == "gemini"
+    monkeypatch.setenv("AI_PROVIDER", "openrouter")
+    assert get_ai_provider() == "openrouter"
+    monkeypatch.setenv("AI_PROVIDER", "something-else")
+    assert get_ai_provider() == "openrouter"  # safe default, never paid Gemini
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    assert get_ai_provider() == "openrouter"
+
+
+def test_ai_service_factory_selects_provider(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    service = get_ai_service()
+    assert isinstance(service, GeminiService)
+    assert service.provider == "gemini"
+    assert service.api_key_env_var == "GEMINI_API_KEY"
+
+    monkeypatch.setenv("AI_PROVIDER", "openrouter")
+    service = get_ai_service()
+    assert isinstance(service, OpenRouterService)
+    assert service.provider == "openrouter"
+    assert service.api_key_env_var == "OPENROUTER_API_KEY"
 
 
 # -------------------------------------------------------------- service tests
@@ -135,57 +170,51 @@ def test_client_factory_failure_is_wrapped_without_leaking_key():
     assert FAKE_KEY not in str(excinfo.value)
 
 
-# ------------------------------------------------------------- endpoint tests
+# --------------------------------------------------------------- status tests
 
-class StubService:
-    def __init__(self, text=None, error=None, model="stub-model"):
-        self.text = text
-        self.error = error
-        self.model = model
+def test_check_status_reachable_when_model_listed():
+    service, _, _ = make_service(
+        models=FakeModels(listed=["models/gemini-3.5-flash-lite"]),
+        api_key=FAKE_KEY, model="gemini-3.5-flash-lite",
+    )
 
-    def generate(self, prompt):
-        if self.error is not None:
-            raise self.error
-        return self.text
-
-
-@pytest.fixture
-def stub_ai():
-    """Install a stub Gemini service; clear the override after the test."""
-    state = {"service": StubService(text="stub reply")}
-    app.dependency_overrides[get_gemini_service] = lambda: state["service"]
-    yield state
-    app.dependency_overrides.pop(get_gemini_service, None)
+    assert service.check_status() == {
+        "provider": "gemini", "configured": True,
+        "model": "gemini-3.5-flash-lite", "free_model": True, "reachable": True,
+    }
 
 
-def test_endpoint_success(stub_ai):
-    response = client.post("/api/ai/generate", json={"prompt": "Say hello"})
+def test_check_status_unreachable_when_model_absent():
+    service, _, _ = make_service(
+        models=FakeModels(listed=["models/some-other-model"]),
+        api_key=FAKE_KEY, model="gemini-3.5-flash-lite",
+    )
 
-    assert response.status_code == 200
-    assert response.json() == {"success": True, "response": "stub reply", "model": "stub-model"}
-
-
-def test_endpoint_missing_key_returns_clean_503(stub_ai):
-    stub_ai["service"] = StubService(error=GeminiNotConfigured("no key"))
-
-    response = client.post("/api/ai/generate", json={"prompt": "hello"})
-
-    assert response.status_code == 503
-    assert "GEMINI_API_KEY" in response.json()["detail"]  # generic guidance, not a value
-    assert FAKE_KEY not in response.text
+    status = service.check_status()
+    assert status["configured"] is True
+    assert status["reachable"] is False
 
 
-def test_endpoint_provider_error_returns_clean_502(stub_ai):
-    stub_ai["service"] = StubService(error=GeminiRequestError("provider failed"))
+def test_check_status_not_configured_makes_no_client_call(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    factory_calls = []
 
-    response = client.post("/api/ai/generate", json={"prompt": "hello"})
+    def factory(api_key):
+        factory_calls.append(api_key)
+        return FakeClient(FakeModels())
 
-    assert response.status_code == 502
-    assert "provider failed" not in response.text  # internal text not forwarded
+    service = GeminiService(client_factory=factory)
+
+    status = service.check_status()
+    assert status["configured"] is False
+    assert status["reachable"] is False
+    assert status["provider"] == "gemini"
+    assert factory_calls == []
 
 
-@pytest.mark.parametrize("payload", [{}, {"prompt": ""}, {"prompt": "   "}, {"prompt": "x" * 4001}])
-def test_endpoint_invalid_prompt_returns_422(stub_ai, payload):
-    response = client.post("/api/ai/generate", json=payload)
+def test_check_status_provider_error_is_unreachable_not_an_exception():
+    service, _, _ = make_service(
+        models=FakeModels(error=RuntimeError("down")), api_key=FAKE_KEY,
+    )
 
-    assert response.status_code == 422
+    assert service.check_status()["reachable"] is False

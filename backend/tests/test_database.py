@@ -1,14 +1,3 @@
-"""Phase 4 database unit tests — NO real Atlas credentials required.
-
-Strategy: inject a fake PyMongo client (plain Python classes below) into
-MongoDB.connect(). The fakes record calls (ping, create_collection,
-create_index, close) so tests can assert behaviour without any network
-or real database. Nothing here reads or writes a real database.
-
-A clearly separate optional real-Atlas test lives in
-test_mongodb_atlas.py and is skipped unless RUN_ATLAS_TESTS=1.
-"""
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -26,11 +15,9 @@ from app.db.mongodb import (
 )
 from app.main import app
 
-# Clearly fake example URI for tests only — not a real credential.
 FAKE_URI = "mongodb+srv://testuser:testpass@testcluster.example.net/"
 
 
-# ---------------------------------------------------------------- fakes
 
 class FakeAdmin:
     def __init__(self, fail=False):
@@ -96,7 +83,6 @@ def restore_manager_state():
     mongo_manager.client, mongo_manager.database, mongo_manager.db_name, mongo_manager.status = saved
 
 
-# ------------------------------------------------------------ config tests
 
 def test_mongodb_config_defaults(monkeypatch):
     monkeypatch.delenv("MONGODB_URI", raising=False)
@@ -123,14 +109,12 @@ def test_placeholder_uri_counts_as_not_configured():
 
 
 def test_importing_module_does_not_connect():
-    # Import already happened above; a fresh manager must start unconnected.
     fresh = MongoDB()
     assert fresh.client is None
     assert fresh.database is None
     assert fresh.is_connected is False
 
 
-# -------------------------------------------------------- connection tests
 
 def test_connection_success_creates_only_missing_collections():
     existing = ["users", "feedback"]  # these two already exist
@@ -143,9 +127,7 @@ def test_connection_success_creates_only_missing_collections():
     assert database is fake_db
     assert fake_client.requested_db_names == ["prepmate_db"]
     assert fake_client.admin.commands == [("ping",)]
-    # Only the 8 missing collections were created; nothing was dropped.
     assert sorted(fake_db.created) == sorted(set(COLLECTIONS) - set(existing))
-    # Indexes were requested for every collection.
     for name in COLLECTIONS:
         assert fake_db.collections[name].indexes, f"no index created for {name}"
     assert manager.is_connected is True
@@ -161,7 +143,6 @@ def test_connection_failure_when_client_factory_raises():
     with pytest.raises(DatabaseConnectionError) as excinfo:
         manager.connect(FAKE_URI, "prepmate_db")
 
-    # The password from the URI must never appear in our error message.
     assert "testpass" not in str(excinfo.value)
     assert manager.client is None
     assert manager.status == "unavailable"
@@ -175,7 +156,7 @@ def test_connection_failure_when_ping_fails_closes_client():
         manager.connect(FAKE_URI, "prepmate_db")
 
     assert "testpass" not in str(excinfo.value)
-    assert fake_client.closed is True  # failed client was cleaned up
+    assert fake_client.closed is True  
     assert manager.client is None
     assert manager.status == "unavailable"
 
@@ -191,7 +172,7 @@ def test_client_cleanup_close_is_idempotent():
     assert manager.database is None
     assert manager.status == "disconnected"
 
-    manager.close()  # second call must not raise
+    manager.close()  
     assert manager.status == "disconnected"
 
 
@@ -201,7 +182,6 @@ def test_get_database_before_connect_raises_clear_error():
         manager.get_database()
 
 
-# ------------------------------------------------------------- health tests
 
 def test_health_reports_connected_database(monkeypatch):
     fake_client = FakeClient()
@@ -251,13 +231,11 @@ def test_lifespan_without_uri_starts_and_cleans_up(monkeypatch):
     monkeypatch.setattr(mongo_manager, "database", None)
     monkeypatch.setattr(mongo_manager, "status", "not_configured")
 
-    # Using TestClient as a context manager runs lifespan startup/shutdown.
     with TestClient(app) as client:
         response = client.get("/api/health")
         assert response.status_code == 200
         assert response.json()["database"] == "not_configured"
 
-    # After shutdown the manager must be cleaned up, not left "connected".
     assert mongo_manager.client is None
     assert mongo_manager.database is None
     assert mongo_manager.status == "disconnected"

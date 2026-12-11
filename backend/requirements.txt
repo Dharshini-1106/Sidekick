@@ -1,4 +1,6 @@
-# PrepMate AI backend – FastAPI + MongoDB (PyMongo) + Gemini (google-genai) + LangGraph.
+# PrepMate AI backend – FastAPI + MongoDB (PyMongo) + AI provider
+# (OpenRouter via httpx and/or Google Gemini via google-genai, selected
+# by AI_PROVIDER) + LangGraph.
 # Auth: PyJWT (signed bearer tokens) + bcrypt (password hashing).
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30,<1.0

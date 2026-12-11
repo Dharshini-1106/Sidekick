@@ -1,12 +1,12 @@
 """Learning plan generation + storage logic (Phase 8).
 
 Pipeline (same step-by-step shape as the LangGraph nodes):
-    profile from MongoDB -> structured prompt -> Gemini -> validate JSON
+    profile from MongoDB -> structured prompt -> AI provider -> validate JSON
     -> fix authoritative fields from the profile -> save to learning_plans
 
 Nothing is saved when the profile is missing, the duration is missing,
-Gemini is unavailable, or the AI output fails validation.
-GeminiNotConfigured / GeminiRequestError from the Gemini service are
+AI provider is unavailable, or the AI output fails validation.
+OpenRouterNotConfigured / OpenRouterRequestError from the AI provider service are
 propagated unchanged so the route can map them to 503/502.
 """
 
@@ -33,7 +33,7 @@ class DeadlineMissing(Exception):
 
 
 class InvalidPlanOutput(Exception):
-    """Raised when Gemini's reply is not valid, complete plan JSON."""
+    """Raised when AI provider's reply is not valid, complete plan JSON."""
 
 
 class PlanNotFound(Exception):
@@ -50,7 +50,7 @@ def _join(values, fallback="none provided") -> str:
 
 
 def build_plan_prompt(profile: dict, duration_weeks: int) -> str:
-    """Build the Gemini prompt from the student's REAL profile fields only."""
+    """Build the AI provider prompt from the student's REAL profile fields only."""
     return (
         "You are PrepMate AI. Create a personalized placement preparation "
         "learning plan as JSON ONLY (no markdown fences, no extra text).\n\n"
@@ -92,7 +92,7 @@ def build_plan_prompt(profile: dict, duration_weeks: int) -> str:
 
 
 def parse_plan_content(raw_text: str) -> LearningPlanContent:
-    """Parse + validate Gemini's JSON reply. Raises InvalidPlanOutput on any problem."""
+    """Parse + validate AI provider's JSON reply. Raises InvalidPlanOutput on any problem."""
     text = (raw_text or "").strip()
     if text.startswith("```"):
         # Tolerate a markdown fence even though the prompt forbids it.
@@ -101,12 +101,12 @@ def parse_plan_content(raw_text: str) -> LearningPlanContent:
             text = text[4:].strip()
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1 or end <= start:
-        raise InvalidPlanOutput("Gemini did not return JSON object")
+        raise InvalidPlanOutput("AI provider did not return JSON object")
     try:
         data = json.loads(text[start : end + 1])
         return LearningPlanContent.model_validate(data)
     except (json.JSONDecodeError, ValidationError, TypeError) as exc:
-        raise InvalidPlanOutput("Gemini returned invalid plan JSON") from exc
+        raise InvalidPlanOutput("AI provider returned invalid plan JSON") from exc
 
 
 def get_profile_document(profile_collection, user_id: str) -> dict:
@@ -124,12 +124,12 @@ def resolve_duration_weeks(payload_duration: int | None) -> int:
     return payload_duration
 
 
-def generate_and_save_plan(profile_collection, plans_collection, gemini_service, user_id: str, duration_weeks: int | None) -> dict:
-    """Full pipeline: profile -> prompt -> Gemini -> validate -> save new plan doc."""
+def generate_and_save_plan(profile_collection, plans_collection, ai_service, user_id: str, duration_weeks: int | None) -> dict:
+    """Full pipeline: profile -> prompt -> AI provider -> validate -> save new plan doc."""
     profile = get_profile_document(profile_collection, user_id)
     duration = resolve_duration_weeks(duration_weeks)
 
-    raw = gemini_service.generate(build_plan_prompt(profile, duration))
+    raw = ai_service.generate(build_plan_prompt(profile, duration))
     content = parse_plan_content(raw)
 
     now = _now()

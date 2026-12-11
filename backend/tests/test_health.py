@@ -36,11 +36,15 @@ def test_health_endpoint_returns_correct_fields():
 
     data = response.json()
     assert set(data.keys()) == {
-        "status", "app", "version", "database", "gemini_configured", "auth_required",
+        "status", "app", "version", "database", "ai_configured", "ai_provider", "ai_model", "auth_required",
     }
     assert data["app"] == APP_NAME
     assert data["version"] == APP_VERSION
-    assert isinstance(data["gemini_configured"], bool)
+    assert isinstance(data["ai_configured"], bool)
+    assert data["ai_provider"] in {"openrouter", "gemini"}
+    assert isinstance(data["ai_model"], str) and data["ai_model"]
+    if data["ai_provider"] == "openrouter":
+        assert data["ai_model"].endswith(":free")
     # conftest disables auth for the feature suites (AUTH_REQUIRED=false).
     assert data["auth_required"] is False
     assert data["database"] in {"connected", "not_configured", "unavailable", "disconnected"}

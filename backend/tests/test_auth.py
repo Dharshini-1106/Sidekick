@@ -1,13 +1,3 @@
-"""Authentication tests (final corrections round).
-
-Uses a fake `users` collection; AUTH_REQUIRED=true is re-enabled per
-test (conftest disables it for the pre-auth feature suites). Verifies:
-bcrypt hashing (never plain text), duplicate/invalid registration,
-indistinguishable login failures, JWT protection on user-specific APIs,
-cross-user 403s, tampered/expired-token rejection — plus the practice
-session_id linkage used by session history attribution.
-"""
-
 import copy
 
 import jwt as pyjwt
@@ -221,7 +211,6 @@ def test_password_hash_helper():
     assert not verify_password("some-password-124", hashed)
 
 
-# ------------------------------------------------------- practice session link
 
 def test_save_questions_stores_explicit_session_id():
     from app.schemas.practice import GeneratedQuestion
@@ -234,7 +223,6 @@ def test_save_questions_stores_explicit_session_id():
         session_id="sess-9",
     )
     assert docs[0]["session_id"] == "sess-9"
-    # Default remains unlinked (previous behaviour, never inferred).
     docs2 = save_questions(
         questions, "user-1", "SQL", "easy", "mcq",
         [GeneratedQuestion(question="Q2?", options=["a", "b", "c", "d"],

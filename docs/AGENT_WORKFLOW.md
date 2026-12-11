@@ -16,7 +16,7 @@ START
   -> check_clarity          missing info? -> ask_follow_up -> END
         | no                       (response = follow-up question)
         v
-   generate_response        Gemini via GeminiService -> END
+   generate_response        AI provider via configured AI service -> END
 ```
 
 Files:
@@ -25,7 +25,7 @@ Files:
 |---|---|
 | `backend/app/agent/state.py` | `AgentState` TypedDict + `initial_state()` defaults. Minimal fields only. |
 | `backend/app/agent/nodes.py` | Node functions + keyword/topic detection + `route_after_clarity` router. |
-| `backend/app/agent/graph.py` | `build_graph(gemini_service)` compiles the graph; production `agent_graph` built once at import (no external calls at import). |
+| `backend/app/agent/graph.py` | `build_graph(ai_service)` compiles the graph; production `agent_graph` built once at import (no external calls at import). |
 
 ### Nodes
 
@@ -38,11 +38,12 @@ Files:
    `needs_clarification=True` + a follow-up question with an example;
    otherwise allows generation.
 3. **ask_follow_up** (branch) — copies the follow-up question into
-   `response`, `next_action="ask_follow_up"`. Gemini is not called.
+   `response`, `next_action="ask_follow_up"`. AI provider is not called.
 4. **generate_response** (branch) — builds a placement-focused prompt
-   from state and calls the existing `GeminiService`. Missing key →
-   `error="gemini_not_configured"`; provider failure →
-   `error="gemini_failed"`; success → `response` text,
+   from state and calls the configured AI service (`get_ai_service()`:
+   Gemini when `AI_PROVIDER=gemini`, else OpenRouter). Missing key →
+   `error="ai_not_configured"`; provider failure →
+   `error="ai_failed"`; success → `response` text,
    `next_action="responded"`.
 
 ### API endpoint
@@ -50,12 +51,12 @@ Files:
 `POST /api/agent/chat` with `{"user_id": "...", "message": "..."}`
 (message 1–2000 chars after trimming) returns `detected_intent`,
 `student_goal`, `needs_clarification`, `follow_up_question`,
-`response`, `next_action`. Gemini errors map to clean generic
+`response`, `next_action`. AI provider errors map to clean generic
 503/502 responses. Nothing is stored; no memory is claimed.
 
-Tests: `backend/tests/test_agent.py` (stub Gemini via
+Tests: `backend/tests/test_agent.py` (stub AI provider via
 `build_graph(stub)` + dependency override for the endpoint).
-Live behaviour without a Gemini key: unclear → 200 follow-up;
+Live behaviour without a AI provider key: unclear → 200 follow-up;
 clear → 503 not configured. Add a real key to `backend/.env` to
 enable generated answers (see `docs/API.md` Phase 6 section).
 
@@ -80,13 +81,13 @@ START -> retrieve_context -> understand_question
   checks difficult topics → plan topics → known topics.
 - **prepare_prompt** (`build_assistant_prompt`) builds the tutor prompt
   with profile facts, plan summary, style instruction and session history.
-- **generate_answer** calls Gemini and validates non-empty output.
+- **generate_answer** calls AI provider and validates non-empty output.
 - **persist_messages** ensures the `learning_sessions` doc and saves both
   messages — only after success (or a follow-up), never on AI/DB errors.
 
 Endpoint: `POST /api/assistant/chat` (see `docs/API.md`). Tests:
 `backend/tests/test_assistant.py` (fake collections covering messages/
-sessions, stub Gemini).
+sessions, stub AI provider).
 
 ## Phase 10 workflows (implemented)
 
@@ -95,8 +96,8 @@ Two small subgraphs share `PracticeState` (`build_practice_*_graph` in
 
 ```
 generation:  START -> load_context -> generate_and_save_questions -> END
-evaluation:  START -> load_question -> evaluate_mcq (MCQ, no Gemini call)
-                                   -> evaluate_short (Gemini judgement)
+evaluation:  START -> load_question -> evaluate_mcq (MCQ, no AI provider call)
+                                   -> evaluate_short (AI provider judgement)
              -> save_assessment -> END        (any node error -> END, nothing saved)
 ```
 
@@ -105,11 +106,11 @@ evaluation:  START -> load_question -> evaluate_mcq (MCQ, no Gemini call)
   Missing profile/plan is fine for generation; a missing or foreign-owned
   question ends evaluation with `question_not_found` (404).
 - **generate_and_save_questions** builds the prompt from profile/plan
-  context + requested topic/difficulty/type/count, validates Gemini JSON
+  context + requested topic/difficulty/type/count, validates AI provider JSON
   with Pydantic (exact count; MCQ = 4 distinct options with the correct
   answer matching one option), then saves to `practice_questions`.
 - **evaluate_mcq** is deterministic (normalized exact match; marks are
-  all-or-nothing). **evaluate_short** asks Gemini for
+  all-or-nothing). **evaluate_short** asks AI provider for
   `{is_correct, score_percent, feedback, key_concepts_covered,
   missing_points}`, validates it, and the backend computes
   `marks = max_marks × score_percent / 100` (correct at ≥60%).
@@ -119,7 +120,7 @@ evaluation:  START -> load_question -> evaluate_mcq (MCQ, no Gemini call)
 Endpoints: `POST /api/practice/generate`, `POST /api/practice/submit`,
 `GET /api/practice/{user_id}/history` (see `docs/API.md`). Tests:
 `backend/tests/test_practice.py` (fake collections covering
-questions/assessments, stub Gemini).
+questions/assessments, stub AI provider).
 
 ## Phase 11 feedback + memory (implemented, deterministic — no graph)
 
@@ -128,7 +129,7 @@ Endpoints (`POST /api/feedback`, `GET /api/feedback/{user_id}`,
 `app/services/memory_service.py` directly: deterministic keyword/structured
 signals → confirmed preferences (≥2 supporting signals, support > oppose)
 → one-doc-per-user upserts in `learning_preferences` + `long_term_memory`.
-No Gemini and no new graph nodes are involved in extraction.
+No AI provider and no new graph nodes are involved in extraction.
 
 Assistant integration (context only): the
 existing assistant `retrieve_context` node now also loads
@@ -142,7 +143,7 @@ changes teaching behaviour.
 ## Phase 12 adaptive learning (implemented, deterministic — no new graph)
 
 `GET /api/adaptive/{user_id}` calls `app/services/adaptive_service.py`
-directly (no graph node, no Gemini): it loads the student's real
+directly (no graph node, no AI provider): it loads the student's real
 `learning_preferences`, `long_term_memory`, last 20
 `assessment_results` and `feedback`, and computes a difficulty
 recommendation (<3 scored attempts in the last-10 window → insufficient,
@@ -235,10 +236,10 @@ None and routes fall back to the supplied user_id.
 ## Phase 14 verification (no workflow change)
 
 Final testing/bug-fixing only: no graph, node, or endpoint behaviour was
-changed. Verified by the 173-test backend suite (Gemini stubbed), the
+changed. Verified by the 173-test backend suite (AI provider stubbed), the
 frontend production build, and a live Atlas end-to-end run with a
 throwaway user (profile → feedback → memory → adaptive → sessions/
-compare, plus deterministic MCQ evaluation). Live Gemini generation
+compare, plus deterministic MCQ evaluation). Live AI provider generation
 (plan/assistant/practice) could not be verified end-to-end because the
 configured Google project returns `403 PERMISSION_DENIED` (billing);
 those paths return honest 502s, save nothing, and are covered by mocked

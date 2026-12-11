@@ -9,7 +9,7 @@ Interactive docs while the backend runs: `http://127.0.0.1:8000/docs`.
 | Endpoint | Description |
 |---|---|
 | `GET /` | Backend running message |
-| `GET /api/health` | App + MongoDB status (`healthy`/`degraded`, `connected`/`not_configured`/`unavailable`), plus `gemini_configured` (key present only — NOT proof of live connectivity) and `auth_required` booleans |
+| `GET /api/health` | App + MongoDB status (`healthy`/`degraded`, `connected`/`not_configured`/`unavailable`), plus `ai_configured` (key present only — NOT proof of live connectivity), `ai_model` (configured free-model id) and `auth_required` |
 | `POST /api/auth/register` | Body `{"name","email","password"}` (password ≥8 chars, email validated + unique case-insensitively) → 201 `{access_token, token_type:"bearer", expires_in_minutes, user:{user_id,name,email}}`. Password stored bcrypt-hashed. Errors: 409 email already registered, 422 validation, 503 DB/auth not configured. |
 | `POST /api/auth/login` | Body `{"email","password"}` → same token shape. Wrong password AND unknown email both return the identical generic 401 `Invalid email or password.` |
 | `GET /api/auth/me` | Bearer token required → `{user_id, name, email}` of the token owner. 401 missing/invalid/expired token. |
@@ -78,11 +78,24 @@ Partial update: send only the fields to change, e.g. `{"cgpa": 8.75}`.
 | 422 | Validation failed (field details from Pydantic) |
 | 503 | Database unavailable (generic message only) |
 
-## Phase 6 – Gemini connectivity test (backend only)
+## Phase 15 – OpenRouter connectivity test + status (backend only)
 
-`POST /api/ai/generate` proves the backend can reach Google Gemini.
-It is **not** the learning assistant (LangGraph arrives in Phase 7)
-and the frontend does not call it yet.
+`POST /api/ai/generate` proves the backend can reach OpenRouter with the
+configured key and a **free** model. It is a connectivity test, not the
+learning assistant (teaching flows are LangGraph behind
+`/api/assistant`, `/api/learning-plan`, `/api/practice`); the frontend
+does not call it directly.
+
+`GET /api/ai/status` (auth required, like `/generate`) returns
+`{provider, configured, model, free_model, reachable}` without any
+secret: `configured` only means a key is present; `reachable` is true
+only when the provider's models endpoint answered 200 AND lists the
+configured model. It performs no generation and costs no credits.
+The active provider comes from `AI_PROVIDER` in `backend/.env`:
+`openrouter` (default, free `:free` models) or `gemini` (Google Gemini
+via `GEMINI_API_KEY`/`GEMINI_MODEL`). Note: `gemini-2.5-flash` and
+`gemini-2.0-flash` now return 404 (“no longer available to new users”) —
+the default Gemini model is `gemini-3.5-flash-lite`.
 
 Request:
 
@@ -93,7 +106,7 @@ Request:
 Success (200):
 
 ```json
-{"success": true, "response": "OK", "model": "gemini-2.5-flash"}
+{"success": true, "response": "OK", "model": "google/gemma-4-31b-it:free"}
 ```
 
 Errors (generic messages only — no key or provider details leaked):
@@ -101,32 +114,46 @@ Errors (generic messages only — no key or provider details leaked):
 | Status | Meaning |
 |---|---|
 | 422 | Prompt missing/blank/over 4000 characters |
-| 503 | `GEMINI_API_KEY` not configured on the backend |
-| 502 | Gemini request failed (timeout, quota, provider error) |
+| 503 | `OPENROUTER_API_KEY` not configured, or configured model is not a `:free` model |
+| 502 | AI provider request failed (auth rejected, credits required, rate limited, timeout, provider error, or empty/malformed reply) — nothing is saved by generation flows on 502/503 |
 
 Configuration (never commit a real key):
 
-1. Get a key at <https://aistudio.google.com/apikey>.
+1. Create a free account at <https://openrouter.ai> and create an API key
+   (Keys page). No billing/credits are required for `:free` models.
 2. Add it **only** to the git-ignored `backend/.env`:
-   `GEMINI_API_KEY=<your key>` and optionally `GEMINI_MODEL=gemini-2.5-flash`.
-3. Restart the backend. With no key set, the endpoint returns 503 above.
+   `OPENROUTER_API_KEY=<your key>` and optionally
+   `OPENROUTER_MODEL=google/gemma-4-31b-it:free` (must end in `:free`;
+   see <https://openrouter.ai/models> for the current free list) and
+   `OPENROUTER_TIMEOUT_SECONDS=60`.
+3. Restart the backend. With no key set, generation returns 503 above
+   and `GET /api/ai/status` reports `configured:false, reachable:false`.
+   Paid models are never called and never used as a fallback.
 4. Optional live test:
-   `$env:RUN_GEMINI_TESTS="1"; python -m pytest tests/test_gemini_live.py -v`
-   (normal test runs use a mocked Gemini client and need no key).
+   `$env:RUN_OPENROUTER_TESTS="1"; python -m pytest tests/test_openrouter_live.py -v`
+   (normal test runs mock the HTTP transport and need no key).
 
-Implementation: `backend/app/services/gemini_service.py` (the only place
-that uses the `google-genai` SDK; client created lazily, 30s timeout),
+Implementation: `backend/app/services/openrouter_service.py` /
+`backend/app/services/gemini_service.py` (the only places that call a
+provider; selected by `get_ai_service()` in
+`backend/app/services/ai_service.py` from `AI_PROVIDER`),
 `backend/app/api/routes/ai.py`, schemas in `backend/app/schemas/ai.py`.
+OpenRouter: OpenAI-compatible `POST https://openrouter.ai/api/v1/chat/completions`
+over httpx with a Bearer header, `X-Title: PrepMate AI`, 60s timeout by
+default. Gemini: official `google-genai` SDK, lazy client, 60s timeout
+by default. Provider HTTP errors, timeouts and malformed/empty
+responses are mapped to generic errors; keys and raw provider
+bodies are never returned or logged.
 
 ## Phase 7 – LangGraph agent (first workflow)
 
 `POST /api/agent/chat` runs one LangGraph turn (understand → clarity
-check → follow-up question **or** Gemini response). Nothing is stored
+check → follow-up question **or** AI provider response). Nothing is stored
 and no memory/profile is read yet — see `docs/AGENT_WORKFLOW.md`.
 
 Request: `{"user_id": "dev-user-001", "message": "Help me prepare for placement."}`
 
-Unclear request (200, Gemini not called):
+Unclear request (200, AI provider not called):
 
 ```json
 {"detected_intent":"general_placement","student_goal":"","needs_clarification":true,
@@ -135,20 +162,20 @@ Unclear request (200, Gemini not called):
 ```
 
 Clear request, e.g. `"I want to prepare for a Java Developer role. Explain Java loops..."`:
-200 with `needs_clarification:false`, Gemini-generated `response`,
-`next_action:"responded"` — requires `GEMINI_API_KEY` in `backend/.env`;
+200 with `needs_clarification:false`, AI provider-generated `response`,
+`next_action:"responded"` — requires `OPENROUTER_API_KEY` in `backend/.env`;
 without it: clean `503`. Blank/over-2000-char messages → `422`.
 Provider failure → clean `502`. No keys or internal details are exposed.
 
 ## Phase 8 – Personalized learning plan
 
-Built from the student's real MongoDB profile via Gemini (validated
+Built from the student's real MongoDB profile via AI provider (validated
 JSON, saved to `learning_plans` as a draft). The student must provide
 the preparation duration — it is never guessed.
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/learning-plan/generate` | Body `{"user_id":"...","duration_weeks":8}` → 201 saved draft plan. Errors: 404 no profile (complete onboarding), 400 follow-up question when duration missing, 503 Gemini not configured / DB down, 502 AI failure or invalid AI JSON, 422 validation. |
+| `POST /api/learning-plan/generate` | Body `{"user_id":"...","duration_weeks":8}` → 201 saved draft plan. Errors: 404 no profile (complete onboarding), 400 follow-up question when duration missing, 503 AI provider not configured / DB down, 502 AI failure or invalid AI JSON, 422 validation. |
 | `GET /api/learning-plan/{user_id}` | Latest saved plan → 200, or 404 when none exists yet. |
 | `PUT /api/learning-plan/{user_id}` | `{"status":"approved"}` approve, `{"progress_status":"in_progress"}` progress, or `{"duration_weeks":4}` regenerate as a new draft. 404 when no plan exists. |
 
@@ -165,15 +192,15 @@ created_at, updated_at`.
 
 One personalized tutor turn per request. The backend loads the student's
 real profile + latest plan from MongoDB, detects intent/topic, answers via
-Gemini in the student's preferred explanation style, validates the reply,
+AI provider in the student's preferred explanation style, validates the reply,
 then saves the user + assistant messages (scoped by `user_id`/`session_id`).
 Missing profile/plan is not an error — it continues with available data and
 invents nothing. A genuinely unclear question gets a follow-up question
-(no Gemini call) and that turn is saved too.
+(no AI provider call) and that turn is saved too.
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/assistant/chat` | Body `{"user_id":"...","message":"...","session_id":"optional"}` → 200 `{"session_id","detected_intent","detected_topic","response","explanation_style_used","relevant_learning_plan_topic","next_suggested_action"}`. Omit `session_id` to start a new session (backend generates one and returns it). Errors: 503 Gemini not configured / DB down, 502 Gemini failure or empty/invalid reply (nothing saved), 422 validation (blank or >2000-char message). |
+| `POST /api/assistant/chat` | Body `{"user_id":"...","message":"...","session_id":"optional"}` → 200 `{"session_id","detected_intent","detected_topic","response","explanation_style_used","relevant_learning_plan_topic","next_suggested_action"}`. Omit `session_id` to start a new session (backend generates one and returns it). Errors: 503 AI provider not configured / DB down, 502 AI provider failure or empty/invalid reply (nothing saved), 422 validation (blank or >2000-char message). |
 
 Recent context = last 6 messages of the **same** `user_id` + `session_id`
 only. Practice generation, scoring, feedback and long-term memory are
@@ -183,9 +210,9 @@ Phases 10–12 — intentionally not in this endpoint.
 
 Generate placement questions (MCQ or short-answer) from the student's topic
 choice, answer one at a time, and get verified feedback. Questions are
-generated by Gemini, Pydantic-validated, and saved to `practice_questions`;
+generated by AI provider, Pydantic-validated, and saved to `practice_questions`;
 correct answers/explanations stay backend-only until submission. MCQ marking
-is deterministic; short answers are judged by Gemini (structured output,
+is deterministic; short answers are judged by AI provider (structured output,
 `score_percent` validated) and **marks are computed on the backend**
 (`max_marks × score_percent/100`, correct at ≥60%). Every successful
 submission saves one `assessment_results` document. Resubmitting the **same
@@ -195,13 +222,13 @@ on `question_id`), so each accepted submission adds a record and history
 shows all attempts. (The React page separately blocks accidental second
 submits within a session — after evaluation the submit button is replaced
 by Next — but direct API retries are recorded as new attempts.) Nothing is
-saved when Gemini/validation fails. Profile + latest plan are used as prompt context
+saved when AI provider/validation fails. Profile + latest plan are used as prompt context
 when present (missing profile/plan still generates from the requested topic).
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/practice/generate` | Body `{"user_id":"...","session_id":"<optional real session id>|null","topic":"SQL","difficulty":"easy|medium|hard|adaptive","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty (difficulty actually used), difficulty_selection:"manual|adaptive", difficulty_reason, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. Optional `session_id` (student-chosen from their own sessions in the UI) is stored on the questions and copied to their assessments, so Session History can attribute those attempts to that session; omitted/null = unlinked (never inferred). `difficulty:"adaptive"` (Phase 12) resolves from the student's real history (see below); an explicit easy/medium/hard always wins. Errors: 503 Gemini not configured / DB down (incl. adaptive lookup failure — nothing generated), 502 Gemini failure or invalid/incomplete AI questions, 422 validation. |
-| `POST /api/practice/submit` | Body `{"user_id":"...","question_id":"...","answer":"..."}` (MCQ answer = exact option text) → 201 `{…, submitted_answer, is_correct, marks_awarded, max_marks, feedback, correct_answer, explanation, key_concepts_covered[], missing_points[]}`. Errors: 404 question not found for this user, 422 answer not among MCQ options / validation, 503 Gemini not configured / DB down, 502 Gemini failure or invalid evaluation (nothing saved). |
+| `POST /api/practice/generate` | Body `{"user_id":"...","session_id":"<optional real session id>|null","topic":"SQL","difficulty":"easy|medium|hard|adaptive","question_type":"mcq|short_answer","count":1-5}` → 201 `{user_id, topic, difficulty (difficulty actually used), difficulty_selection:"manual|adaptive", difficulty_reason, question_type, questions:[{question_id, topic, difficulty, question_type, question, options, marks}]}` — **no answers/explanations**. Optional `session_id` (student-chosen from their own sessions in the UI) is stored on the questions and copied to their assessments, so Session History can attribute those attempts to that session; omitted/null = unlinked (never inferred). `difficulty:"adaptive"` (Phase 12) resolves from the student's real history (see below); an explicit easy/medium/hard always wins. Errors: 503 AI provider not configured / DB down (incl. adaptive lookup failure — nothing generated), 502 AI provider failure or invalid/incomplete AI questions, 422 validation. |
+| `POST /api/practice/submit` | Body `{"user_id":"...","question_id":"...","answer":"..."}` (MCQ answer = exact option text) → 201 `{…, submitted_answer, is_correct, marks_awarded, max_marks, feedback, correct_answer, explanation, key_concepts_covered[], missing_points[]}`. Errors: 404 question not found for this user, 422 answer not among MCQ options / validation, 503 AI provider not configured / DB down, 502 AI provider failure or invalid evaluation (nothing saved). |
 | `GET /api/practice/{user_id}/history` | Newest-first attempts (max 50): `{user_id, total_attempts, results:[{question_id, topic, difficulty, question_type, submitted_answer, is_correct, marks_awarded, max_marks, feedback}]}`. Unknown user → 200 with empty list. |
 
 Runs as two small LangGraph subgraphs (`app/agent/graph.py`:
@@ -213,7 +240,7 @@ Feedback collection, persistent memory and adaptation are Phases 11–12.
 
 Students rate explanations/practice (1–5, optional comment/topic/session,
 optional practice-difficulty note and more-practice flag). Everything is
-**deterministic — no Gemini call**: keyword/structured signals are extracted
+**deterministic — no AI provider call**: keyword/structured signals are extracted
 from the stored feedback, and a preference (simple/shorter/step-by-step/
 more-examples/more-practice) becomes *confirmed* only with ≥2 supporting
 signals and more support than opposition, so one ambiguous comment or one
@@ -239,7 +266,7 @@ teaching/practice behaviour.
 PrepMate visibly changes behaviour from the student's **real stored**
 documents — `learning_preferences` + `long_term_memory` (Phase 11),
 `assessment_results` (Phase 10) and `feedback` (Phase 11). Everything is
-**deterministic — no Gemini call, no new collection, nothing stored
+**deterministic — no AI provider call, no new collection, nothing stored
 extra**: recommendations are recomputed from those documents on every
 request (`app/services/adaptive_service.py`), so they can never drift
 from the underlying evidence. A single low score or comment changes
@@ -283,7 +310,7 @@ Where adaptation is applied (behaviour change, not just a report):
 - **Assistant chat**: `retrieve_context` also computes recommendations
   and `prepare_prompt` adds an "Adaptive guidance" block (teaching
   lines, recommended difficulty + reason, top weak topics with
-  evidence) to the Gemini prompt. The guidance actually used is frozen
+  evidence) to the AI provider prompt. The guidance actually used is frozen
   into the session's `preferences_snapshot["adaptive_guidance"]`
   (max 5 lines) for transparency. If the adaptive load fails, chat
   continues with profile/plan/preferences/memory and no adaptive block.
@@ -300,7 +327,7 @@ Where adaptation is applied (behaviour change, not just a report):
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/adaptive/{user_id}` | `{user_id, sufficient_data, recommended_difficulty:"easy|medium|hard|null", difficulty_reason, attempts_reviewed, average_score_percent, score_trend:"improving|declining|steady|insufficient", level_attempts{}, confirmed_preferences[], teaching_recommendations[], weak_topics[], topic_recommendations[{topic, action, reason, priority, evidence{attempts, average_percent, incorrect_attempts, feedback_reports, source}}], feedback_count}`. Unknown user → 200 with `sufficient_data:false` and empty lists (never fabricated). Errors: 503 DB down. No Gemini call. |
+| `GET /api/adaptive/{user_id}` | `{user_id, sufficient_data, recommended_difficulty:"easy|medium|hard|null", difficulty_reason, attempts_reviewed, average_score_percent, score_trend:"improving|declining|steady|insufficient", level_attempts{}, confirmed_preferences[], teaching_recommendations[], weak_topics[], topic_recommendations[{topic, action, reason, priority, evidence{attempts, average_percent, incorrect_attempts, feedback_reports, source}}], feedback_count}`. Unknown user → 200 with `sufficient_data:false` and empty lists (never fabricated). Errors: 503 DB down. No AI provider call. |
 
 Example (struggling learner vs strong learner, same code path):
 repeated low SQL scores (avg 30%) + two "explain simply" feedback →
@@ -322,7 +349,7 @@ dashboard is Phase 13 (below).
 
 Read-only over the existing collections (`learning_sessions`, `messages`,
 `feedback`, `assessment_results`) — **no new collection, no new documents,
-no Gemini call**. Every query is scoped by `user_id`; sessions/feedback/
+no AI provider call**. Every query is scoped by `user_id`; sessions/feedback/
 attempts from other users are never mixed in, and missing evidence is
 reported as unavailable (count 0 / null / empty), never invented.
 

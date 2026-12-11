@@ -6,7 +6,7 @@ GET  /api/memory/{user_id}                stored long-term memory (has_memory=Fa
 POST /api/memory/{user_id}/refresh        rebuild preferences+memory from stored feedback
 
 Preference extraction is deterministic (services/memory_service.py) — no
-Gemini call happens anywhere in this phase. Errors are generic:
+AI provider call happens anywhere in this phase. Errors are generic:
 503 database unavailable, 422 validation. No MongoDB `_id` is exposed.
 """
 

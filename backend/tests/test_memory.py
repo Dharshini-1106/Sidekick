@@ -1,4 +1,4 @@
-"""Phase 11 feedback + memory tests — fake collections + stub Gemini."""
+"""Phase 11 feedback + memory tests — fake collections + stub AI provider."""
 
 import copy
 from datetime import datetime, timezone
@@ -15,7 +15,7 @@ from app.api.routes.feedback import (
 )
 from app.db.mongodb import DatabaseConnectionError
 from app.main import app
-from app.services.gemini_service import GeminiRequestError
+from app.services.openrouter_service import OpenRouterRequestError
 
 client = TestClient(app)
 
@@ -134,7 +134,7 @@ class NullCollection:
         return None
 
 
-class StubGemini:
+class StubAI:
     def __init__(self, text="Simple answer about the topic."):
         self.text = text
         self.error = None
@@ -372,9 +372,9 @@ def _assistant_graph(env, prefs_provider, memory_provider):
     profiles = FakeProfileCollection(profiles=[PROFILE])
     messages = FakeMessagesCollection()
     sessions = FakeSessionsCollection()
-    stub = env.setdefault("stub", StubGemini())
+    stub = env.setdefault("stub", StubAI())
     return build_assistant_graph(
-        gemini_service=stub,
+        ai_service=stub,
         profile_collection_provider=lambda: profiles,
         plans_collection_provider=lambda: FakePlansCollection(),
         messages_collection_provider=lambda: messages,

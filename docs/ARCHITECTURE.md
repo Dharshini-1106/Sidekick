@@ -10,14 +10,14 @@ React + Vite Frontend  --HTTP/JSON-->  FastAPI Backend
  (pages, components,                    (routes, validation,
   API service layer)                     services, LangGraph)
                                               |         |
-                                              |         +--> Gemini API (AI content)
+                                              |         +--> AI provider API (AI content)
                                               +------------> MongoDB Atlas (memory, plans,
                                                                  sessions, feedback, scores)
 ```
 
 Simple rule for beginners:
 - **Frontend asks and displays.** It never holds API keys.
-- **Backend thinks and remembers.** It validates input, calls Gemini,
+- **Backend thinks and remembers.** It validates input, calls AI provider,
   runs the LangGraph workflow, and reads/writes MongoDB.
 - **MongoDB is the real memory.** If it is not saved there, PrepMate
   does not claim to remember it.
@@ -57,7 +57,7 @@ D:\Vilnder\                     <- Git repo root (rename folder to prepmate-ai i
     |   |-- services\           memory_service.py, plan_service.py,
     |   |                       practice_service.py, feedback_service.py
     |   |-- agent\              graph.py + state.py + nodes.py (Phase 7 implemented:
-    |   |                       understand -> clarity -> follow-up | Gemini response;
+    |   |                       understand -> clarity -> follow-up | AI provider response;
     |   |                       Phase 8 adds retrieve_profile -> generate_and_save_plan subgraph)
     |   `-- utils\              errors.py, time.py
     `-- tests\                  pytest backend tests (Phase 14)
@@ -90,7 +90,7 @@ Files above marked "(Phase N)" are intentionally **not** created yet.
 | Git | 2.x | GitHub history | `git --version` |
 | VS Code | latest | Editor | `code --version` |
 | MongoDB Atlas | free tier | Real persistent memory | Phase 4 setup |
-| Gemini API key | Google AI Studio | AI teaching content | Phase 6 setup |
+| OpenRouter API key (free) | openrouter.ai account | AI teaching content via free `:free` models only | Phase 15 setup |
 
 Verified on this machine: Python 3.13.5, Node v22.17.1, npm 10.9.2,
 Git 2.51.0.windows.1. All good for Phase 1.
@@ -127,11 +127,23 @@ npm run dev                     # http://localhost:5173
   the `users` collection; tokens carry only `sub/email/name/iat/exp`.
   There is no hardcoded/default account, and pre-auth records under the
   legacy `dev-user-001` id are left untouched (not deleted/reassigned).
-- `GEMINI_API_KEY` and `MONGODB_URI` are backend-only secrets.
-  Phase 6: only `backend/app/services/gemini_service.py` uses the key
-  (official `google-genai` SDK, lazy client, 30s timeout); the route
-  `POST /api/ai/generate` returns generic 503/502 errors without keys
-  or provider details. Real key lives only in git-ignored `backend/.env`.
+- `OPENROUTER_API_KEY` and `MONGODB_URI` are backend-only secrets.
+  Phase 15: only `backend/app/services/openrouter_service.py` uses the key
+  (OpenAI-compatible HTTP via httpx to
+  `https://openrouter.ai/api/v1/chat/completions`, Bearer header,
+  `X-Title: PrepMate AI`, 60s default timeout). Only free models are
+  callable: the configured `OPENROUTER_MODEL` must end in `:free`
+  (default `google/gemma-4-31b-it:free`, verified against the live
+  OpenRouter models list) and non-free models are rejected — there is
+  no paid fallback. Alternatively `AI_PROVIDER=gemini` routes the same
+  `generate()` interface to `backend/app/services/gemini_service.py`
+  (official `google-genai` SDK; `GEMINI_API_KEY`/`GEMINI_MODEL`, default
+  `gemini-3.5-flash-lite` — `gemini-2.5-flash` was retired for new users
+  and returns 404). Both providers are selected centrally by
+  `get_ai_service()`; routes `POST /api/ai/generate` and
+  `GET /api/ai/status` return generic errors / honest config signals
+  without keys or provider details. Real keys live only in git-ignored
+  `backend/.env`.
 - Frontend only gets `VITE_API_BASE_URL` (a public URL, no secret).
 - Every Mongo query filters by `user_id` / `session_id` – no cross-student data.
 - Pydantic schemas validate all backend input (Phase 3+).
@@ -149,7 +161,7 @@ Never one giant commit.
 3. `feat: create FastAPI backend setup`
 4. `feat: integrate MongoDB database`
 5. `feat: add student onboarding`
-6. `feat: integrate Gemini API`
+6. `feat: integrate AI provider API`
 7. `feat: implement LangGraph workflow`
 8. `feat: generate personalized learning plan`
 9. `feat: add AI learning assistant`

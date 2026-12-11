@@ -1,5 +1,3 @@
-"""Phase 9 assistant tests — fake collections + stub Gemini, no real DB/key."""
-
 import copy
 from datetime import datetime, timezone
 
@@ -10,7 +8,7 @@ from app.agent.graph import build_assistant_graph
 from app.api.routes.assistant import get_assistant_graph
 from app.db.mongodb import DatabaseConnectionError
 from app.main import app
-from app.services.gemini_service import GeminiNotConfigured, GeminiRequestError
+from app.services.openrouter_service import OpenRouterNotConfigured, OpenRouterRequestError
 
 client = TestClient(app)
 
@@ -126,7 +124,7 @@ class FakeSessionsCollection:
                 return
 
 
-class StubGemini:
+class StubAI:
     def __init__(self, text=STUB_ANSWER, error=None):
         self.text = text
         self.error = error
@@ -146,10 +144,10 @@ def assistant_env():
         "plans": FakePlansCollection(plans=[PLAN]),
         "messages": FakeMessagesCollection(),
         "sessions": FakeSessionsCollection(),
-        "stub": StubGemini(),
+        "stub": StubAI(),
     }
     graph = build_assistant_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: env["profiles"],
         plans_collection_provider=lambda: env["plans"],
         messages_collection_provider=lambda: env["messages"],
@@ -167,7 +165,6 @@ def chat(message, user_id="test-user-001", session_id=None):
     return client.post("/api/assistant/chat", json=payload)
 
 
-# ------------------------------------------------------------- success path
 
 def test_success_personalized_and_saved(assistant_env):
     response = chat("Explain SQL JOINs with an example")
@@ -183,8 +180,8 @@ def test_success_personalized_and_saved(assistant_env):
     assert data["detected_intent"] == "learn_concept"
     assert data["detected_topic"] == "SQL JOINs"
     assert data["response"] == STUB_ANSWER
-    assert data["explanation_style_used"] == "step-by-step"  # real profile style
-    assert data["relevant_learning_plan_topic"] == "SQL JOINs"  # from real plan
+    assert data["explanation_style_used"] == "step-by-step"  
+    assert data["relevant_learning_plan_topic"] == "SQL JOINs"  
     assert "SQL JOINs" in data["next_suggested_action"]
 
     prompt = assistant_env["stub"].prompts[0]
@@ -210,21 +207,19 @@ def test_missing_profile_and_plan_still_works(assistant_env):
 
     assert response.status_code == 200
     data = response.json()
-    assert data["explanation_style_used"] == "simple"  # default, not invented
+    assert data["explanation_style_used"] == "simple"  
     assert data["relevant_learning_plan_topic"] == ""
     prompt = assistant_env["stub"].prompts[0]
     assert "No saved student profile is available" in prompt
     assert "No saved learning plan is available" in prompt
-    assert len(assistant_env["messages"].documents) == 2  # turn still saved
+    assert len(assistant_env["messages"].documents) == 2  
 
 
-# ------------------------------------------------------------------- history
 
 def test_history_same_session_loaded_and_isolated(assistant_env):
     first = chat("Explain SQL JOINs with an example", session_id="s1").json()
     assert first["session_id"] == "s1"
 
-    # Seed another session + another user's message: must never leak in.
     assistant_env["messages"].insert_one(
         {"user_id": "test-user-001", "session_id": "other", "role": "user",
          "content": "SECRET-OTHER-SESSION", "created_at": datetime.now(timezone.utc)}
@@ -236,7 +231,7 @@ def test_history_same_session_loaded_and_isolated(assistant_env):
 
     chat("Now explain DSA arrays briefly", session_id="s1")
     prompt = assistant_env["stub"].prompts[-1]
-    assert "Explain SQL JOINs with an example" in prompt  # same-session history
+    assert "Explain SQL JOINs with an example" in prompt  
     assert STUB_ANSWER in prompt
     assert "SECRET-OTHER-SESSION" not in prompt
     assert "SECRET-OTHER-USER" not in prompt
@@ -244,30 +239,28 @@ def test_history_same_session_loaded_and_isolated(assistant_env):
     assert len([s for s in assistant_env["sessions"].documents if s["session_id"] == "s1"]) == 1
 
 
-# ------------------------------------------------------------------ follow-up
 
-def test_unclear_question_asks_follow_up_without_gemini(assistant_env):
+def test_unclear_question_asks_follow_up_without_ai(assistant_env):
     response = chat("Help me")
 
     assert response.status_code == 200
     assert "could you tell me" in response.json()["response"].lower()
-    assert assistant_env["stub"].prompts == []  # Gemini never called
+    assert assistant_env["stub"].prompts == []  # AI provider never called
     # The follow-up turn is still saved as a real conversation turn:
     assert [m["role"] for m in assistant_env["messages"].documents] == ["user", "assistant"]
 
 
-# --------------------------------------------------------------------- errors
 
-def test_gemini_not_configured_returns_503_and_saves_nothing(assistant_env):
-    assistant_env["stub"].error = GeminiNotConfigured("no key")
+def test_ai_not_configured_returns_503_and_saves_nothing(assistant_env):
+    assistant_env["stub"].error = OpenRouterNotConfigured("no key")
 
     assert chat("Explain SQL JOINs with an example").status_code == 503
     assert assistant_env["messages"].documents == []
     assert assistant_env["sessions"].documents == []
 
 
-def test_gemini_failure_returns_generic_502_and_saves_nothing(assistant_env):
-    assistant_env["stub"].error = GeminiRequestError("provider exploded internally")
+def test_ai_failure_returns_generic_502_and_saves_nothing(assistant_env):
+    assistant_env["stub"].error = OpenRouterRequestError("provider exploded internally")
 
     response = chat("Explain SQL JOINs with an example")
     assert response.status_code == 502
@@ -284,7 +277,7 @@ def test_empty_ai_response_returns_502_and_saves_nothing(assistant_env):
 
 def test_database_error_returns_503(assistant_env):
     graph = build_assistant_graph(
-        gemini_service=assistant_env["stub"],
+        ai_service=assistant_env["stub"],
         profile_collection_provider=lambda: RaisingProfileCollection(),
         plans_collection_provider=lambda: assistant_env["plans"],
         messages_collection_provider=lambda: assistant_env["messages"],

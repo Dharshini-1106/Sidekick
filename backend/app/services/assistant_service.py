@@ -3,7 +3,7 @@
 The LangGraph nodes orchestrate; this module holds the plain, testable
 pieces:
 - topic/intent detection helpers (reusing Phase 7 keyword logic),
-- building the personalized Gemini prompt from REAL profile + plan data,
+- building the personalized AI provider prompt from REAL profile + plan data,
 - validating the AI reply before it is shown or saved,
 - session/message persistence scoped strictly by (user_id, session_id).
 No long-term memory or feedback adaptation lives here (Phases 11-12).
@@ -17,7 +17,7 @@ HISTORY_LIMIT = 6
 
 
 class InvalidAssistantResponse(Exception):
-    """Raised when Gemini returns an empty/unusable reply."""
+    """Raised when AI provider returns an empty/unusable reply."""
 
 
 def now_utc() -> datetime:
@@ -222,7 +222,7 @@ def validate_assistant_response(text: str) -> str:
     """Return cleaned assistant text, or raise InvalidAssistantResponse."""
     cleaned = (text or "").strip()
     if not cleaned:
-        raise InvalidAssistantResponse("Gemini returned an empty response")
+        raise InvalidAssistantResponse("AI provider returned an empty response")
     return cleaned
 
 

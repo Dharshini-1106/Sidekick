@@ -6,7 +6,7 @@ from app.agent.nodes import route_after_clarity, understand_request
 from app.agent.state import initial_state
 from app.main import app
 from app.api.routes.agent import get_agent_graph
-from app.services.gemini_service import GeminiNotConfigured, GeminiRequestError
+from app.services.openrouter_service import OpenRouterNotConfigured, OpenRouterRequestError
 
 client = TestClient(app)
 
@@ -14,8 +14,8 @@ CLEAR_MESSAGE = "I want to prepare for a Java Developer role. Explain Java loops
 UNCLEAR_MESSAGE = "Help me prepare for placement."
 
 
-class StubGemini:
-    """Recording stand-in for GeminiService."""
+class StubAI:
+    """Recording stand-in for OpenRouterService."""
 
     def __init__(self, text="Loops repeat steps. Example: print 3 stars.", error=None):
         self.text = text
@@ -37,7 +37,7 @@ def run_graph(message, stub):
 # --------------------------------------------------------- graph structure
 
 def test_graph_initialization_has_all_nodes():
-    graph = build_graph(StubGemini())
+    graph = build_graph(StubAI())
 
     node_names = set(graph.get_graph().nodes.keys())
     assert {"understand_request", "check_clarity", "ask_follow_up", "generate_response"} <= node_names
@@ -51,7 +51,7 @@ def test_route_after_clarity_branches():
 # ------------------------------------------------------------ clear request
 
 def test_clear_request_generates_response():
-    stub = StubGemini()
+    stub = StubAI()
     result = run_graph(CLEAR_MESSAGE, stub)
 
     assert result["needs_clarification"] is False
@@ -61,7 +61,7 @@ def test_clear_request_generates_response():
     assert result["response"] == stub.text
     assert result["next_action"] == "responded"
     assert result["error"] == ""
-    # Gemini was called once, with the student message inside the prompt.
+    # AI provider was called once, with the student message inside the prompt.
     assert len(stub.prompts) == 1
     assert "Java loops" in stub.prompts[0]
 
@@ -76,8 +76,8 @@ def test_understand_request_detects_intent_and_topic():
 
 # ---------------------------------------------------------- unclear request
 
-def test_unclear_request_asks_follow_up_without_calling_gemini():
-    stub = StubGemini()
+def test_unclear_request_asks_follow_up_without_calling_ai_provider():
+    stub = StubAI()
     result = run_graph(UNCLEAR_MESSAGE, stub)
 
     assert result["needs_clarification"] is True
@@ -85,32 +85,32 @@ def test_unclear_request_asks_follow_up_without_calling_gemini():
     assert "could you tell me" in result["follow_up_question"].lower()
     assert result["response"] == result["follow_up_question"]
     assert result["next_action"] == "ask_follow_up"
-    assert stub.prompts == []  # Gemini was NOT called for an unclear request
+    assert stub.prompts == []  # AI provider was NOT called for an unclear request
 
 
 def test_plan_request_without_goal_asks_follow_up():
-    result = run_graph("Make a study plan for me", StubGemini())
+    result = run_graph("Make a study plan for me", StubAI())
 
     assert result["detected_intent"] == "learning_plan"
     assert result["needs_clarification"] is True
 
 
-# -------------------------------------------------------------- Gemini errors
+# -------------------------------------------------------------- AI provider errors
 
-def test_gemini_not_configured_is_controlled_state():
-    stub = StubGemini(error=GeminiNotConfigured("no key"))
+def test_ai_not_configured_is_controlled_state():
+    stub = StubAI(error=OpenRouterNotConfigured("no key"))
     result = run_graph(CLEAR_MESSAGE, stub)
 
-    assert result["error"] == "gemini_not_configured"
+    assert result["error"] == "ai_not_configured"
     assert result["response"] == ""
     assert result["next_action"] == "service_unavailable"
 
 
-def test_gemini_failure_is_controlled_state():
-    stub = StubGemini(error=GeminiRequestError("provider down"))
+def test_ai_failure_is_controlled_state():
+    stub = StubAI(error=OpenRouterRequestError("provider down"))
     result = run_graph(CLEAR_MESSAGE, stub)
 
-    assert result["error"] == "gemini_failed"
+    assert result["error"] == "ai_failed"
     assert result["response"] == ""
     assert result["next_action"] == "service_unavailable"
 
@@ -119,7 +119,7 @@ def test_gemini_failure_is_controlled_state():
 
 @pytest.fixture
 def stub_graph():
-    state = {"stub": StubGemini()}
+    state = {"stub": StubAI()}
     app.dependency_overrides[get_agent_graph] = lambda: build_graph(state["stub"])
     yield state
     app.dependency_overrides.pop(get_agent_graph, None)
@@ -160,8 +160,8 @@ def test_api_unclear_request_returns_follow_up(stub_graph):
     assert stub_graph["stub"].prompts == []
 
 
-def test_api_gemini_not_configured_returns_clean_503(stub_graph):
-    stub_graph["stub"] = StubGemini(error=GeminiNotConfigured("no key"))
+def test_api_ai_not_configured_returns_clean_503(stub_graph):
+    stub_graph["stub"] = StubAI(error=OpenRouterNotConfigured("no key"))
 
     response = client.post(
         "/api/agent/chat",
@@ -169,11 +169,11 @@ def test_api_gemini_not_configured_returns_clean_503(stub_graph):
     )
 
     assert response.status_code == 503
-    assert "GEMINI_API_KEY" in response.json()["detail"]
+    assert "OPENROUTER_API_KEY" in response.json()["detail"]
 
 
-def test_api_gemini_failure_returns_clean_502(stub_graph):
-    stub_graph["stub"] = StubGemini(error=GeminiRequestError("provider down"))
+def test_api_ai_failure_returns_clean_502(stub_graph):
+    stub_graph["stub"] = StubAI(error=OpenRouterRequestError("provider down"))
 
     response = client.post(
         "/api/agent/chat",

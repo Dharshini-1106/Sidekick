@@ -1,15 +1,15 @@
 """Practice question generation + evaluation logic (Phase 10).
 
 Pipeline:
-    generate: profile/plan (optional context) -> prompt -> Gemini ->
+    generate: profile/plan (optional context) -> prompt -> AI provider ->
               Pydantic-validated questions -> saved to practice_questions
               (correct answers/explanations stay backend-only until submit)
     evaluate: MCQ checked deterministically; short answers judged by
-              Gemini with structured output, marks computed HERE from the
+              AI provider with structured output, marks computed HERE from the
               validated score_percent (never taken on trust from AI text
               alone) -> saved to assessment_results.
 
-GeminiNotConfigured / GeminiRequestError propagate unchanged so routes map
+OpenRouterNotConfigured / OpenRouterRequestError propagate unchanged so routes map
 them to 503/502. Nothing is saved on AI or validation failures. All reads
 are scoped by user_id — a question/attempt is never visible across users.
 """
@@ -31,11 +31,11 @@ SHORT_PASS_PERCENT = 60  # short answer counts as correct at >=60%
 
 
 class InvalidGeneratedQuestions(Exception):
-    """Raised when Gemini's question JSON is incomplete/invalid."""
+    """Raised when AI provider's question JSON is incomplete/invalid."""
 
 
 class InvalidEvaluationOutput(Exception):
-    """Raised when Gemini's evaluation JSON is incomplete/invalid."""
+    """Raised when AI provider's evaluation JSON is incomplete/invalid."""
 
 
 class PracticeQuestionNotFound(Exception):
@@ -56,7 +56,7 @@ def _join(values, fallback="none provided") -> str:
 
 
 def _extract_json_object(raw_text: str, error_type) -> dict:
-    """Parse the first JSON object in Gemini's reply (tolerates fences)."""
+    """Parse the first JSON object in AI provider's reply (tolerates fences)."""
     text = (raw_text or "").strip()
     if text.startswith("```"):
         text = text.strip("`")
@@ -64,13 +64,13 @@ def _extract_json_object(raw_text: str, error_type) -> dict:
             text = text[4:].strip()
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1 or end <= start:
-        raise error_type("Gemini did not return a JSON object")
+        raise error_type("AI provider did not return a JSON object")
     try:
         data = json.loads(text[start : end + 1])
     except json.JSONDecodeError as exc:
-        raise error_type("Gemini returned invalid JSON") from exc
+        raise error_type("AI provider returned invalid JSON") from exc
     if not isinstance(data, dict):
-        raise error_type("Gemini JSON was not an object")
+        raise error_type("AI provider JSON was not an object")
     return data
 
 
@@ -150,12 +150,12 @@ def build_generation_prompt(profile, learning_plan, topic, difficulty, question_
 
 
 def parse_generated_questions(raw_text: str, question_type: str, expected_count: int) -> list[GeneratedQuestion]:
-    """Validate Gemini's questions JSON. Raises InvalidGeneratedQuestions."""
+    """Validate AI provider's questions JSON. Raises InvalidGeneratedQuestions."""
     data = _extract_json_object(raw_text, InvalidGeneratedQuestions)
     try:
         payload = GeneratedQuestionsPayload.model_validate(data)
     except (ValidationError, TypeError) as exc:
-        raise InvalidGeneratedQuestions("Gemini returned invalid questions JSON") from exc
+        raise InvalidGeneratedQuestions("AI provider returned invalid questions JSON") from exc
     if len(payload.questions) != expected_count:
         raise InvalidGeneratedQuestions(
             f"Expected {expected_count} questions, got {len(payload.questions)}"
@@ -286,12 +286,12 @@ def build_evaluation_prompt(question: dict, student_answer: str) -> str:
 
 
 def parse_short_evaluation(raw_text: str) -> ShortAnswerEvaluation:
-    """Validate Gemini's evaluation JSON. Raises InvalidEvaluationOutput."""
+    """Validate AI provider's evaluation JSON. Raises InvalidEvaluationOutput."""
     data = _extract_json_object(raw_text, InvalidEvaluationOutput)
     try:
         evaluation = ShortAnswerEvaluation.model_validate(data)
     except (ValidationError, TypeError) as exc:
-        raise InvalidEvaluationOutput("Gemini returned invalid evaluation JSON") from exc
+        raise InvalidEvaluationOutput("AI provider returned invalid evaluation JSON") from exc
     feedback = evaluation.feedback.strip()
     if not feedback:
         raise InvalidEvaluationOutput("Evaluation feedback was empty")

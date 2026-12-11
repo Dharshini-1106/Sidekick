@@ -2,7 +2,7 @@
 
 Phase 3: plain constants plus a CORS helper.
 Phase 4: adds MongoDB settings read from environment variables.
-Phase 6: adds Gemini settings (API key + model), read the same way.
+Phase 15: OpenRouter settings (API key + free model), read the same way.
 
 Secrets (like the MongoDB connection string) are NEVER written in code.
 They come from the process environment or a local `.env` file that is
@@ -19,7 +19,8 @@ APP_NAME = "PrepMate AI API"
 APP_DESCRIPTION = (
     "Backend for PrepMate AI – Personal Placement Preparation Sidekick. "
     "Phase 4 adds MongoDB (PyMongo) connectivity and database health status. "
-    "Phase 6 adds Gemini generation via POST /api/ai/generate."
+    "Phase 15 adds OpenRouter (free models) generation via POST /api/ai/generate; "
+    "AI_PROVIDER=gemini selects Google Gemini instead (see gemini_service)."
 )
 APP_VERSION = "1.0.0"
 
@@ -35,10 +36,23 @@ DEFAULT_CORS_ORIGINS = [
 MONGODB_URI_PLACEHOLDER = "your_mongodb_connection_string"
 DEFAULT_MONGODB_DB_NAME = "prepmate_db"
 
-# Gemini placeholders/defaults (Phase 6). The placeholder value from
+# OpenRouter placeholders/defaults (Phase 15). The placeholder value from
 # .env.example counts as "not configured", exactly like MongoDB above.
+# Only FREE models are ever used: the default is a verified `:free` model
+# from the OpenRouter models list, and non-free models are rejected in
+# code (see is_free_openrouter_model) — never fall back to a paid model.
+OPENROUTER_API_KEY_PLACEHOLDER = "your_openrouter_api_key_here"
+DEFAULT_OPENROUTER_MODEL = "google/gemma-4-31b-it:free"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_TIMEOUT_SECONDS = 60.0
+
+# Gemini (alternative provider, selected with AI_PROVIDER=gemini).
+# NOTE: gemini-2.5-flash / gemini-2.0-flash were retired for new users
+# (generation returns 404) — the default below is a currently-available
+# model verified live against the Gemini API.
 GEMINI_API_KEY_PLACEHOLDER = "your_gemini_api_key_here"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_TIMEOUT_MS = 60_000
 
 # backend/ folder = parent of app/ (this file is app/core/config.py).
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -89,6 +103,52 @@ def is_mongodb_configured(uri: str | None = None) -> bool:
     return bool(value) and value != MONGODB_URI_PLACEHOLDER and value.startswith("mongodb")
 
 
+def get_openrouter_api_key() -> str:
+    """Return the OpenRouter API key from the environment (may be ''). Backend only."""
+    return os.getenv("OPENROUTER_API_KEY", "").strip()
+
+
+def get_openrouter_model() -> str:
+    """Return the OpenRouter model id, defaulting to DEFAULT_OPENROUTER_MODEL."""
+    return os.getenv("OPENROUTER_MODEL", "").strip() or DEFAULT_OPENROUTER_MODEL
+
+
+def get_openrouter_timeout_seconds() -> float:
+    """Per-request AI timeout in seconds (OPENROUTER_TIMEOUT_SECONDS, default 60)."""
+    try:
+        timeout = float(os.getenv("OPENROUTER_TIMEOUT_SECONDS", "") or DEFAULT_OPENROUTER_TIMEOUT_SECONDS)
+    except ValueError:
+        return DEFAULT_OPENROUTER_TIMEOUT_SECONDS
+    return timeout if timeout > 0 else DEFAULT_OPENROUTER_TIMEOUT_SECONDS
+
+
+def is_openrouter_configured(api_key: str | None = None) -> bool:
+    """True only when a real (non-placeholder) API key is present."""
+    value = get_openrouter_api_key() if api_key is None else api_key.strip()
+    return bool(value) and value != OPENROUTER_API_KEY_PLACEHOLDER
+
+
+def is_free_openrouter_model(model: str | None = None) -> bool:
+    """True only for OpenRouter free-tier models (``:free`` suffix).
+
+    PrepMate never calls a paid model: a configured model without the
+    ``:free`` suffix is treated as misconfiguration, not silently used.
+    """
+    value = get_openrouter_model() if model is None else model.strip()
+    return value.endswith(":free")
+
+
+# ------------------------------------------------------- Gemini + provider switch
+
+def get_ai_provider() -> str:
+    """Return the active AI provider: "gemini" or "openrouter" (default).
+
+    Set AI_PROVIDER=gemini in backend/.env to use Google Gemini
+    (GEMINI_API_KEY/GEMINI_MODEL); anything else means OpenRouter.
+    """
+    return "gemini" if os.getenv("AI_PROVIDER", "").strip().lower() == "gemini" else "openrouter"
+
+
 def get_gemini_api_key() -> str:
     """Return the Gemini API key from the environment (may be ''). Backend only."""
     return os.getenv("GEMINI_API_KEY", "").strip()
@@ -99,8 +159,17 @@ def get_gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
 
 
+def get_gemini_timeout_ms() -> int:
+    """Gemini per-request timeout in ms (GEMINI_TIMEOUT_MS, default 60s)."""
+    try:
+        timeout = int(os.getenv("GEMINI_TIMEOUT_MS", "") or DEFAULT_GEMINI_TIMEOUT_MS)
+    except ValueError:
+        return DEFAULT_GEMINI_TIMEOUT_MS
+    return timeout if timeout > 0 else DEFAULT_GEMINI_TIMEOUT_MS
+
+
 def is_gemini_configured(api_key: str | None = None) -> bool:
-    """True only when a real (non-placeholder) API key is present."""
+    """True only when a real (non-placeholder) Gemini API key is present."""
     value = get_gemini_api_key() if api_key is None else api_key.strip()
     return bool(value) and value != GEMINI_API_KEY_PLACEHOLDER
 

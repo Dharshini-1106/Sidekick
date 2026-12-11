@@ -16,7 +16,11 @@ from app.core.config import (
     APP_NAME,
     APP_VERSION,
     auth_required,
+    get_ai_provider,
+    get_gemini_model,
+    get_openrouter_model,
     is_gemini_configured,
+    is_openrouter_configured,
     is_mongodb_configured,
 )
 from app.db.mongodb import mongo_manager
@@ -42,11 +46,18 @@ def _database_status() -> str:
 def get_health() -> HealthResponse:
     """Report app liveness plus accurate MongoDB connection status."""
     database_status = _database_status()
+    provider = get_ai_provider()
+    if provider == "gemini":
+        ai_configured, ai_model = is_gemini_configured(), get_gemini_model()
+    else:
+        ai_configured, ai_model = is_openrouter_configured(), get_openrouter_model()
     return HealthResponse(
         status="healthy" if database_status == "connected" else "degraded",
         app=APP_NAME,
         version=APP_VERSION,
         database=database_status,
-        gemini_configured=is_gemini_configured(),
+        ai_configured=ai_configured,
+        ai_provider=provider,
+        ai_model=ai_model,
         auth_required=auth_required(),
     )

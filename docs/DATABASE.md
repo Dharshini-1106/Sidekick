@@ -102,7 +102,7 @@ feedback_ids[]}}, practice_difficulty_observations{too_easy, just_right,
 too_hard}, feedback_count, created_at, updated_at}`
 
 ### 4. learning_plans
-Gemini-generated plan + user approval state (implemented in Phase 8).
+AI provider-generated plan + user approval state (implemented in Phase 8).
 One document per generation; GET returns the latest by `created_at`.
 `target_role` and `daily_study_minutes` are copied from the student
 profile (authoritative), never taken from AI text.
@@ -139,7 +139,7 @@ last_activity_at, goal_text, topics_covered[], preferences_snapshot{}, summary}`
 Chat messages in a session (user + assistant).
 `{_id, user_id, session_id, role: "user"|"assistant", content, created_at}`
 
-> Written by Phase 9 assistant chat only after a successful Gemini reply
+> Written by Phase 9 assistant chat only after a successful AI provider reply
 > (or a clarification follow-up). The last 6 messages of the same
 > `(user_id, session_id)` are loaded as context for the next turn.
 
@@ -214,7 +214,7 @@ feedback submitted -> saved to `feedback`
 
 Phase 12 behaviour (implemented, deterministic — `adaptive_service.py`
 recomputes from the real documents on every request; nothing extra is
-stored and no Gemini call is made):
+stored and no AI provider call is made):
 
 ```text
 GET /api/adaptive/{user_id}  (also used internally by assistant + practice)
@@ -229,7 +229,7 @@ GET /api/adaptive/{user_id}  (also used internally by assistant + practice)
   recent average 50-79%     -> keep mode level
   topic: >=2 attempts or >=2 feedback reports -> action + reason + evidence
 
-Assistant: guidance block added to the Gemini prompt; the lines actually
+Assistant: guidance block added to the AI provider prompt; the lines actually
 used are frozen in learning_sessions.preferences_snapshot.adaptive_guidance.
 Practice: difficulty:"adaptive" generates at the recommended difficulty
 (response explains why); an explicit easy/medium/hard always overrides.

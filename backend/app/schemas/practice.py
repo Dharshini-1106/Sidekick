@@ -4,7 +4,7 @@ Two families live here:
 - API schemas (what the frontend sends/receives). Student-facing question
   objects deliberately have NO correct_answer/explanation fields — answers
   are only revealed after submission.
-- Internal Gemini payload schemas (validated with Pydantic before anything
+- Internal AI provider payload schemas (validated with Pydantic before anything
   is saved). Marks are always computed on the backend from these values,
   never trusted from AI text alone beyond the validated fields.
 """
@@ -130,10 +130,10 @@ class PracticeHistoryResponse(BaseModel):
     results: list[PracticeHistoryItem]
 
 
-# ------------------------------------------------- internal Gemini payloads
+# ------------------------------------------------- internal AI provider payloads
 
 class GeneratedQuestion(BaseModel):
-    """One question inside Gemini's JSON reply (backend-only fields included)."""
+    """One question inside AI provider's JSON reply (backend-only fields included)."""
 
     question: str = Field(min_length=1, max_length=2000)
     options: list[str] = Field(default_factory=list, max_length=4)
@@ -147,7 +147,7 @@ class GeneratedQuestionsPayload(BaseModel):
 
 
 class ShortAnswerEvaluation(BaseModel):
-    """Gemini's structured judgement of a short answer (marks computed later)."""
+    """AI provider's structured judgement of a short answer (marks computed later)."""
 
     is_correct: bool
     score_percent: int = Field(ge=0, le=100)

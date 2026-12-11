@@ -1,7 +1,7 @@
 """Learning plan schemas (Phase 8).
 
 Two layers:
-- LearningPlanContent: the document Gemini must return (validated with
+- LearningPlanContent: the document AI provider must return (validated with
   Pydantic before anything is saved — invalid AI output is rejected).
 - API request/response models: what the frontend sends and receives.
 """
@@ -29,7 +29,7 @@ class PlanPhase(BaseModel):
 
 
 class LearningPlanContent(BaseModel):
-    """Structured plan Gemini is asked to return as JSON."""
+    """Structured plan AI provider is asked to return as JSON."""
 
     title: str = Field(min_length=1, max_length=150)
     overall_goal: str = Field(min_length=1, max_length=500)
@@ -58,7 +58,7 @@ class UpdatePlanRequest(BaseModel):
 
     status: PlanStatus | None = None
     progress_status: ProgressStatus | None = None
-    # Providing a (different) duration regenerates the plan with Gemini.
+    # Providing a (different) duration regenerates the plan with the AI provider.
     duration_weeks: int | None = Field(default=None, ge=1, le=52)
 
 

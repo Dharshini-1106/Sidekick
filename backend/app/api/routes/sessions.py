@@ -6,7 +6,7 @@ GET /api/sessions/{user_id}/{session_number}             one session's detail (4
 
 Read-only over existing collections (learning_sessions, messages,
 feedback, assessment_results); all queries strictly scoped by user_id.
-No Gemini call. DB failures -> generic 503; no `_id` is ever exposed.
+No AI provider call. DB failures -> generic 503; no `_id` is ever exposed.
 """
 
 import logging

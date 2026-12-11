@@ -29,7 +29,7 @@ class AgentState(TypedDict):
     next_action: str  # "ask_follow_up" | "responded" | "service_unavailable"
 
     # Internal outcome code so the API route can map errors to HTTP
-    # statuses without exposing details: "" | "gemini_not_configured" | "gemini_failed"
+    # statuses without exposing details: "" | "ai_not_configured" | "ai_failed"
     error: str
 
 
@@ -57,8 +57,8 @@ class LearningPlanState(TypedDict):
     profile: dict | None  # real student_profiles document, loaded by node 1
     plan: dict | None  # saved learning_plans document, produced by node 2
     follow_up_question: str  # set when the duration is missing
-    # "" | "profile_not_found" | "deadline_missing" | "gemini_not_configured"
-    # | "gemini_failed" | "invalid_ai_output" | "database_unavailable"
+    # "" | "profile_not_found" | "deadline_missing" | "ai_not_configured"
+    # | "ai_failed" | "invalid_ai_output" | "database_unavailable"
     error: str
 
 
@@ -93,7 +93,7 @@ class AssistantState(TypedDict):
     prompt: str  # internal: built by prepare node, never returned by the API
     response: str
     next_suggested_action: str
-    # "" | "gemini_not_configured" | "gemini_failed" | "invalid_response"
+    # "" | "ai_not_configured" | "ai_failed" | "invalid_response"
     # | "database_unavailable"
     error: str
 
@@ -130,6 +130,6 @@ class PracticeState(TypedDict):
     answer: str
     question: dict | None
     result: dict | None
-    # "" | "question_not_found" | "invalid_submission" | "gemini_not_configured"
-    # | "gemini_failed" | "invalid_ai_output" | "database_unavailable"
+    # "" | "question_not_found" | "invalid_submission" | "ai_not_configured"
+    # | "ai_failed" | "invalid_ai_output" | "database_unavailable"
     error: str

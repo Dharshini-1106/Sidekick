@@ -8,7 +8,7 @@ import AdaptiveLearning from "../components/AdaptiveLearning.jsx";
 
 // Learning assistant (Phase 9): real chat with the backend.
 // The backend loads this student's saved profile + latest learning plan,
-// detects intent/topic, answers with Gemini in their preferred style,
+// detects intent/topic, answers with the AI provider in their preferred style,
 // and saves the turn under a session id. Nothing here is faked:
 // errors are shown honestly and no sample AI replies are rendered.
 
@@ -127,7 +127,7 @@ export default function AssistantPage() {
       <section className="card" aria-label="Assistant chat">
         <h3>
           Ask PrepMate{" "}
-          <span className="pill pill-green">Live — Gemini via backend</span>
+          <span className="pill pill-green">Live — AI via backend</span>
           <button
             type="button"
             className="btn btn-secondary"
@@ -235,7 +235,7 @@ export default function AssistantPage() {
           session without deleting saved history.
         </p>
         <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 4 }}>
-          Live replies depend on the Gemini provider being reachable right now — a
+          Live replies depend on the AI provider being reachable right now — a
           configured API key alone does not guarantee connectivity. If generation
           fails, you’ll see an honest error here and nothing is saved.
         </p>

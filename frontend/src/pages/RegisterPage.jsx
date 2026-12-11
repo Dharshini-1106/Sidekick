@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { UserPlus } from "lucide-react";
+import { GraduationCap, UserPlus } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 
 // Register page: name + email + password. The backend checks for a
 // duplicate email, hashes the password with bcrypt, and returns a token
 // (the student lands on the dashboard, then completes onboarding).
+// Layout matches LoginPage: centered auth card, stacked full-width fields.
 export default function RegisterPage() {
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
@@ -39,38 +41,48 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="page">
-      <div className="page-head">
-        <h2>
-          <UserPlus size={24} aria-hidden /> Create your PrepMate account
-        </h2>
-        <p>
-          Register with your name, email and a password. Your password is stored only as a
-          secure hash — never plain text.
-        </p>
-      </div>
-
-      {error && (
-        <div className="notice notice-error" role="alert" style={{ marginBottom: 16 }}>
-          <p>{error}</p>
+    <main className="auth-shell">
+      <div className="auth-card">
+        <div className="auth-brand">
+          <span className="auth-brand-mark" aria-hidden="true">
+            <GraduationCap size={28} />
+          </span>
+          <span className="auth-brand-name">PrepMate AI</span>
         </div>
-      )}
 
-      <form className="card form-card" onSubmit={handleSubmit} noValidate>
-        <div className="form-grid">
-          <label className="field">
-            Full name *
+        <div className="auth-head">
+          <h1>Create your account</h1>
+          <p>Start your personalized placement preparation journey.</p>
+        </div>
+
+        {error && (
+          <div className="notice notice-error" role="alert">
+            <p>{error}</p>
+          </div>
+        )}
+
+        <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="register-name">
+              Full name <span className="field-required" aria-hidden="true">*</span>
+            </label>
             <input
+              id="register-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your name"
               autoComplete="name"
+              autoFocus
               required
             />
-          </label>
-          <label className="field">
-            Email *
+          </div>
+
+          <div className="field">
+            <label htmlFor="register-email">
+              Email <span className="field-required" aria-hidden="true">*</span>
+            </label>
             <input
+              id="register-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -78,39 +90,38 @@ export default function RegisterPage() {
               autoComplete="email"
               required
             />
-          </label>
-          <label className="field">
-            Password * (at least 8 characters)
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Choose a password"
-              autoComplete="new-password"
-              required
-            />
-          </label>
-          <label className="field">
-            Confirm password *
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Repeat your password"
-              autoComplete="new-password"
-              required
-            />
-          </label>
-        </div>
-        <div className="form-actions">
-          <button type="submit" className="btn" disabled={submitting}>
-            <UserPlus size={16} /> {submitting ? "Creating account…" : "Create account"}
+          </div>
+
+          <PasswordField
+            id="register-password"
+            label="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Choose a password"
+            autoComplete="new-password"
+            hint="At least 8 characters. Stored only as a secure hash — never plain text."
+          />
+
+          <PasswordField
+            id="register-confirm-password"
+            label="Confirm password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repeat your password"
+            autoComplete="new-password"
+          />
+
+          <button type="submit" className="btn auth-submit" disabled={submitting}>
+            <UserPlus size={17} /> {submitting ? "Creating account…" : "Create account"}
           </button>
-          <span style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-            Already registered? <Link to="/login">Log in</Link>
-          </span>
-        </div>
-      </form>
+        </form>
+
+        <p className="auth-switch">
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
+      </div>
+
+      <p className="auth-foot">Personal Placement Preparation Sidekick</p>
     </main>
   );
 }

@@ -109,7 +109,7 @@ export function updateProfile(userId, payload) {
 
 // Phase 5 note: GET /api/health remains available for manual checks.
 
-// Phase 8 learning-plan APIs (real calls; plan generation uses Gemini
+// Phase 8 learning-plan APIs (real calls; plan generation uses AI provider
 // on the backend and the student's saved MongoDB profile).
 export function getLearningPlan(userId) {
   return requestJson(`/learning-plan/${encodeURIComponent(userId)}`);
@@ -130,7 +130,7 @@ export function updateLearningPlan(userId, payload) {
 }
 
 // Phase 9 learning-assistant API (real call; backend loads the student's
-// saved profile + latest plan, answers with Gemini, and saves the turn).
+// saved profile + latest plan, answers with the AI provider, and saves the turn).
 export function sendAssistantMessage(userId, message, sessionId) {
   return requestJson("/assistant/chat", {
     method: "POST",

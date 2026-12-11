@@ -8,7 +8,7 @@ Security: generation responses contain NO correct answers or explanations —
 those exist only in the backend documents and are revealed after a submit.
 Error mapping (generic, no internal details):
 404 question not found (or not owned by this user), 422 invalid submission/
-validation, 502 Gemini failure or invalid AI output, 503 Gemini not
+validation, 502 AI provider failure or invalid AI output, 503 AI provider not
 configured / database unavailable. Nothing is saved on 502/503 evaluation.
 """
 
@@ -60,12 +60,12 @@ def _raise_for_practice_error(result: dict):
         raise HTTPException(status_code=422, detail="Submitted answer is not one of the question options.")
     if error == "database_unavailable":
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
-    if error == "gemini_not_configured":
+    if error == "ai_not_configured":
         raise HTTPException(
             status_code=503,
-            detail="AI service is not configured. Set GEMINI_API_KEY in backend/.env on the server.",
+            detail="AI service is not configured. Set OPENROUTER_API_KEY or GEMINI_API_KEY (per AI_PROVIDER) in backend/.env on the server.",
         )
-    if error in ("gemini_failed", "invalid_ai_output"):
+    if error in ("ai_failed", "invalid_ai_output"):
         raise HTTPException(
             status_code=502,
             detail="The AI could not complete this practice request. Please try again.",

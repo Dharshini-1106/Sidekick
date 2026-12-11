@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { LogIn } from "lucide-react";
+import { GraduationCap, LogIn } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 
 // Login page: email + password checked by the backend (bcrypt verify).
 // Wrong credentials get one generic backend message; nothing is stored
 // locally unless the server issues a token.
+// Layout: centered auth card, fields stacked full-width (professional
+// single-column form — no side-by-side grid).
 export default function LoginPage() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
@@ -35,54 +38,63 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="page">
-      <div className="page-head">
-        <h2>
-          <LogIn size={24} aria-hidden /> Log in to PrepMate AI
-        </h2>
-        <p>Welcome back. Log in with the email and password you registered with.</p>
-      </div>
-
-      {error && (
-        <div className="notice notice-error" role="alert" style={{ marginBottom: 16 }}>
-          <p>{error}</p>
+    <main className="auth-shell">
+      <div className="auth-card">
+        <div className="auth-brand">
+          <span className="auth-brand-mark" aria-hidden="true">
+            <GraduationCap size={28} />
+          </span>
+          <span className="auth-brand-name">PrepMate AI</span>
         </div>
-      )}
 
-      <form className="card form-card" onSubmit={handleSubmit} noValidate>
-        <div className="form-grid">
-          <label className="field">
-            Email *
+        <div className="auth-head">
+          <h1>Welcome back</h1>
+          <p>Log in to continue your placement preparation.</p>
+        </div>
+
+        {error && (
+          <div className="notice notice-error" role="alert">
+            <p>{error}</p>
+          </div>
+        )}
+
+        <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="login-email">
+              Email <span className="field-required" aria-hidden="true">*</span>
+            </label>
             <input
+              id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
+              autoFocus
               required
             />
-          </label>
-          <label className="field">
-            Password *
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-        </div>
-        <div className="form-actions">
-          <button type="submit" className="btn" disabled={submitting}>
-            <LogIn size={16} /> {submitting ? "Logging in…" : "Log in"}
+          </div>
+
+          <PasswordField
+            id="login-password"
+            label="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+          />
+
+          <button type="submit" className="btn auth-submit" disabled={submitting}>
+            <LogIn size={17} /> {submitting ? "Logging in…" : "Log in"}
           </button>
-          <span style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-            New to PrepMate? <Link to="/register">Create an account</Link>
-          </span>
-        </div>
-      </form>
+        </form>
+
+        <p className="auth-switch">
+          New to PrepMate? <Link to="/register">Create an account</Link>
+        </p>
+      </div>
+
+      <p className="auth-foot">Personal Placement Preparation Sidekick</p>
     </main>
   );
 }

@@ -1,4 +1,4 @@
-"""Phase 10 practice tests — fake collections + stub Gemini, no real DB/key."""
+"""Phase 10 practice tests — fake collections + stub AI provider, no real DB/key."""
 
 import copy
 import json
@@ -15,7 +15,7 @@ from app.api.routes.practice import (
 )
 from app.db.mongodb import DatabaseConnectionError
 from app.main import app
-from app.services.gemini_service import GeminiNotConfigured, GeminiRequestError
+from app.services.openrouter_service import OpenRouterNotConfigured, OpenRouterRequestError
 
 client = TestClient(app)
 
@@ -147,7 +147,7 @@ class FakeAssessmentsCollection:
         return FakeCursor(matches)
 
 
-class StubGemini:
+class StubAI:
     def __init__(self, text="", error=None):
         self.text = text
         self.error = error
@@ -167,16 +167,16 @@ def practice_env():
         "plans": FakePlansCollection(plans=[PLAN]),
         "questions": FakeQuestionsCollection(),
         "assessments": FakeAssessmentsCollection(),
-        "stub": StubGemini(),
+        "stub": StubAI(),
     }
     gen_graph = build_practice_generation_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: env["profiles"],
         plans_collection_provider=lambda: env["plans"],
         questions_collection_provider=lambda: env["questions"],
     )
     eval_graph = build_practice_evaluation_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         questions_collection_provider=lambda: env["questions"],
         assessments_collection_provider=lambda: env["assessments"],
     )
@@ -272,21 +272,21 @@ def test_generate_without_profile_still_works(practice_env):
         ]}),  # correct answer not among options
     ],
 )
-def test_generate_invalid_gemini_output_502_saves_nothing(practice_env, bad_text):
+def test_generate_invalid_ai_output_502_saves_nothing(practice_env, bad_text):
     practice_env["stub"].text = bad_text
     response = generate(practice_env)
     assert response.status_code == 502
     assert practice_env["questions"].documents == []
 
 
-def test_generate_gemini_not_configured_503(practice_env):
-    practice_env["stub"].error = GeminiNotConfigured("no key")
+def test_generate_ai_not_configured_503(practice_env):
+    practice_env["stub"].error = OpenRouterNotConfigured("no key")
     assert generate(practice_env).status_code == 503
     assert practice_env["questions"].documents == []
 
 
-def test_generate_gemini_failure_502(practice_env):
-    practice_env["stub"].error = GeminiRequestError("provider down")
+def test_generate_ai_failure_502(practice_env):
+    practice_env["stub"].error = OpenRouterRequestError("provider down")
     response = generate(practice_env)
     assert response.status_code == 502
     assert "provider down" not in response.text
@@ -295,7 +295,7 @@ def test_generate_gemini_failure_502(practice_env):
 def test_generate_database_unavailable_503(practice_env):
     env = practice_env
     graph = build_practice_generation_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: RaisingProfileCollection(),
         plans_collection_provider=lambda: env["plans"],
         questions_collection_provider=lambda: env["questions"],
@@ -305,7 +305,7 @@ def test_generate_database_unavailable_503(practice_env):
         assert generate(env).status_code == 503
     finally:
         app.dependency_overrides.pop(get_practice_generation_graph, None)
-    assert env["stub"].prompts == []  # Gemini never called
+    assert env["stub"].prompts == []  # AI provider never called
 
 
 @pytest.mark.parametrize(
@@ -365,7 +365,7 @@ def test_submit_short_answer_evaluation_marks_computed(practice_env):
     env["stub"].text = json.dumps({"questions": [SHORT_QUESTION]})
     question = generate(env, qtype="short_answer", count=1).json()["questions"][0]
 
-    env["stub"].text = json.dumps(EVAL_JSON)  # Gemini judgement: 40%
+    env["stub"].text = json.dumps(EVAL_JSON)  # AI provider judgement: 40%
     response = submit(env, question["question_id"], "An index makes searches faster.")
     assert response.status_code == 201
     data = response.json()
@@ -378,12 +378,12 @@ def test_submit_short_answer_evaluation_marks_computed(practice_env):
     assert len(env["assessments"].documents) == 1
 
 
-def test_submit_short_answer_gemini_failure_saves_nothing(practice_env):
+def test_submit_short_answer_ai_failure_saves_nothing(practice_env):
     env = practice_env
     env["stub"].text = json.dumps({"questions": [SHORT_QUESTION]})
     question = generate(env, qtype="short_answer", count=1).json()["questions"][0]
 
-    env["stub"].error = GeminiRequestError("provider down")
+    env["stub"].error = OpenRouterRequestError("provider down")
     response = submit(env, question["question_id"], "some answer")
     assert response.status_code == 502
     assert env["assessments"].documents == []

@@ -2,7 +2,7 @@
 
 Each node receives the shared state dict and returns a SMALL dict of the
 fields it updates (LangGraph merges them into the state). Nodes never
-raise for expected problems (missing Gemini key, provider failure) —
+raise for expected problems (missing AI provider key, provider failure) —
 they record an outcome in state so the API layer can answer cleanly.
 
 Node 1 understand_request : deterministic, rule-based reading of the
@@ -12,19 +12,15 @@ Node 2 check_clarity      : decides whether important information is
                             missing; prepares the follow-up question.
 Node 3 ask_follow_up      : (routing branch) puts the follow-up
                             question into `response` for the chat UI.
-Node 4 generate_response  : (routing branch) asks Gemini — via the
-                            existing GeminiService — for a helpful,
+Node 4 generate_response  : (routing branch) asks AI provider — via the
+                            configured AI service (Gemini or OpenRouter) — for a helpful,
                             placement-focused answer.
 """
 
 import re
 
 from app.agent.state import AgentState
-from app.services.gemini_service import (
-    GeminiNotConfigured,
-    GeminiRequestError,
-    GeminiService,
-)
+from app.services.ai_exceptions import AINotConfigured, AIRequestError
 
 # Topics PrepMate teaches. Matching is by simple word search, so the
 # agent only "knows" a topic when the student actually mentioned it.
@@ -116,7 +112,7 @@ def understand_request(state: AgentState) -> dict:
 
 
 def check_clarity(state: AgentState) -> dict:
-    """Node 2: missing info -> ask a follow-up; clear -> continue to Gemini."""
+    """Node 2: missing info -> ask a follow-up; clear -> continue to AI provider."""
     missing = state.get("missing_information", [])
     if missing:
         needed = " and ".join(missing)
@@ -146,8 +142,8 @@ def ask_follow_up(state: AgentState) -> dict:
     return {"response": state.get("follow_up_question", ""), "next_action": "ask_follow_up"}
 
 
-def make_generate_response_node(gemini_service: GeminiService):
-    """Build Node 4 bound to one Gemini service instance (enables test doubles)."""
+def make_generate_response_node(ai_service):
+    """Build Node 4 bound to one AI provider service instance (enables test doubles)."""
 
     def generate_response(state: AgentState) -> dict:
         prompt = (
@@ -162,18 +158,18 @@ def make_generate_response_node(gemini_service: GeminiService):
             "follow-up question instead of guessing."
         )
         try:
-            text = gemini_service.generate(prompt)
-        except GeminiNotConfigured:
+            text = ai_service.generate(prompt)
+        except AINotConfigured:
             return {
                 "response": "",
                 "next_action": "service_unavailable",
-                "error": "gemini_not_configured",
+                "error": "ai_not_configured",
             }
-        except GeminiRequestError:
+        except AIRequestError:
             return {
                 "response": "",
                 "next_action": "service_unavailable",
-                "error": "gemini_failed",
+                "error": "ai_failed",
             }
         return {"response": text, "next_action": "responded", "error": ""}
 
@@ -308,7 +304,7 @@ def route_after_assistant_clarity(state: AssistantState) -> str:
 
 
 def ask_follow_up_assistant(state: AssistantState) -> dict:
-    """Branch node: follow-up question becomes the response (no Gemini call)."""
+    """Branch node: follow-up question becomes the response (no AI provider call)."""
     return {"response": state.get("follow_up_question", "")}
 
 
@@ -329,17 +325,17 @@ def prepare_assistant_prompt(state: AssistantState) -> dict:
     return {"prompt": prompt}
 
 
-def make_generate_assistant_answer_node(gemini_service: GeminiService):
-    """Node 4: call Gemini and validate the reply before it can be saved/shown."""
+def make_generate_assistant_answer_node(ai_service):
+    """Node 4: call the AI provider and validate the reply before it can be saved/shown."""
 
     def generate_answer(state: AssistantState) -> dict:
         try:
-            text = gemini_service.generate(state.get("prompt", ""))
+            text = ai_service.generate(state.get("prompt", ""))
             validated = validate_assistant_response(text)
-        except GeminiNotConfigured:
-            return {"response": "", "error": "gemini_not_configured"}
-        except GeminiRequestError:
-            return {"response": "", "error": "gemini_failed"}
+        except AINotConfigured:
+            return {"response": "", "error": "ai_not_configured"}
+        except AIRequestError:
+            return {"response": "", "error": "ai_failed"}
         except InvalidAssistantResponse:
             return {"response": "", "error": "invalid_response"}
         return {"response": validated, "error": ""}
@@ -416,24 +412,24 @@ def route_after_retrieve_profile(state: LearningPlanState) -> str:
     return "generate_and_save_plan" if state.get("profile") else "end_with_error"
 
 
-def make_generate_and_save_plan_node(gemini_service, profile_collection_provider, plans_collection_provider):
-    """Plan node 2: Gemini -> validated JSON -> saved learning_plans document."""
+def make_generate_and_save_plan_node(ai_service, profile_collection_provider, plans_collection_provider):
+    """Plan node 2: AI provider -> validated JSON -> saved learning_plans document."""
 
     def generate_and_save(state: LearningPlanState) -> dict:
         try:
             plan = generate_and_save_plan(
                 profile_collection_provider(),
                 plans_collection_provider(),
-                gemini_service,
+                ai_service,
                 state["user_id"],
                 state.get("duration_weeks"),
             )
         except DeadlineMissing as exc:
             return {"plan": None, "error": "deadline_missing", "follow_up_question": str(exc)}
-        except GeminiNotConfigured:
-            return {"plan": None, "error": "gemini_not_configured"}
-        except GeminiRequestError:
-            return {"plan": None, "error": "gemini_failed"}
+        except AINotConfigured:
+            return {"plan": None, "error": "ai_not_configured"}
+        except AIRequestError:
+            return {"plan": None, "error": "ai_failed"}
         except InvalidPlanOutput:
             return {"plan": None, "error": "invalid_ai_output"}
         except (DatabaseConnectionError, PyMongoError):
@@ -548,8 +544,8 @@ def route_after_practice_context(state: PracticeState) -> str:
     return "end_with_error" if state.get("error") else "generate_and_save_questions"
 
 
-def make_generate_and_save_practice_node(gemini_service, questions_provider):
-    """Generation node 2: Gemini -> validated questions -> practice_questions."""
+def make_generate_and_save_practice_node(ai_service, questions_provider):
+    """Generation node 2: AI provider -> validated questions -> practice_questions."""
 
     def generate_and_save_questions(state: PracticeState) -> dict:
         # Phase 12: generate at the RESOLVED difficulty (manual choice or
@@ -566,12 +562,12 @@ def make_generate_and_save_practice_node(gemini_service, questions_provider):
             count=state.get("count", 3),
         )
         try:
-            raw = gemini_service.generate(prompt)
+            raw = ai_service.generate(prompt)
             generated = parse_generated_questions(raw, state.get("question_type", "mcq"), state.get("count", 3))
-        except GeminiNotConfigured:
-            return {"questions": [], "error": "gemini_not_configured"}
-        except GeminiRequestError:
-            return {"questions": [], "error": "gemini_failed"}
+        except AINotConfigured:
+            return {"questions": [], "error": "ai_not_configured"}
+        except AIRequestError:
+            return {"questions": [], "error": "ai_failed"}
         except InvalidGeneratedQuestions:
             return {"questions": [], "error": "invalid_ai_output"}
         try:
@@ -614,7 +610,7 @@ def route_after_load_question(state: PracticeState) -> str:
 
 
 def evaluate_mcq_node(state: PracticeState) -> dict:
-    """Evaluation node (MCQ): deterministic marking, no Gemini call."""
+    """Evaluation node (MCQ): deterministic marking, no AI provider call."""
     try:
         result = evaluate_mcq(state.get("question") or {}, state.get("answer", ""))
     except InvalidSubmission:
@@ -622,19 +618,19 @@ def evaluate_mcq_node(state: PracticeState) -> dict:
     return {"result": result, "error": ""}
 
 
-def make_evaluate_short_node(gemini_service):
-    """Evaluation node (short answer): Gemini judgement, backend-forced marks."""
+def make_evaluate_short_node(ai_service):
+    """Evaluation node (short answer): AI provider judgement, backend-forced marks."""
 
     def evaluate_short(state: PracticeState) -> dict:
         question = state.get("question") or {}
         prompt = build_evaluation_prompt(question, state.get("answer", ""))
         try:
-            raw = gemini_service.generate(prompt)
+            raw = ai_service.generate(prompt)
             evaluation = parse_short_evaluation(raw)
-        except GeminiNotConfigured:
-            return {"result": None, "error": "gemini_not_configured"}
-        except GeminiRequestError:
-            return {"result": None, "error": "gemini_failed"}
+        except AINotConfigured:
+            return {"result": None, "error": "ai_not_configured"}
+        except AIRequestError:
+            return {"result": None, "error": "ai_failed"}
         except InvalidEvaluationOutput:
             return {"result": None, "error": "invalid_ai_output"}
         return {"result": evaluate_short_result(question, evaluation), "error": ""}

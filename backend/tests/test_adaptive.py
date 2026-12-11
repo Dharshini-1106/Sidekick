@@ -1,16 +1,6 @@
-"""Phase 12 adaptive tests — fake collections + stub Gemini.
-
-The centrepiece is test_two_histories_produce_opposite_recommendations:
-a struggling learner (repeated low SQL scores + simple-explanation
-feedback) must adapt DOWN to Easy with a high-priority SQL revision,
-while a strong learner (consistently high Java scores) must adapt UP to
-Hard — proving behaviour changes with real history, not fixed output.
-"""
-
 import copy
 import json
 from datetime import datetime, timedelta, timezone
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -103,7 +93,7 @@ class NoBoolCollection(FakeCollection):
         raise NotImplementedError("Collection objects do not implement truth value testing")
 
 
-class StubGemini:
+class StubAI:
     def __init__(self, text=MCQ_JSON):
         self.text = text
         self.error = None
@@ -128,7 +118,7 @@ def adaptive_env():
         "plans": FakeCollection(),
         "messages": FakeCollection(),
         "sessions": FakeCollection(),
-        "stub": StubGemini(),
+        "stub": StubAI(),
     }
     app.dependency_overrides[get_feedback_collection] = lambda: env["feedback"]
     app.dependency_overrides[get_learning_preferences_collection] = lambda: env["preferences"]
@@ -336,7 +326,7 @@ def test_recommendations_work_with_pymongo_like_collections():
 
 def _generation_graph(env, assessments_provider=None):
     return build_practice_generation_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: env["profiles"],
         plans_collection_provider=lambda: env["plans"],
         questions_collection_provider=lambda: env["questions"],
@@ -415,7 +405,7 @@ def test_practice_adaptive_db_failure_503_nothing_generated(adaptive_env):
         app.dependency_overrides.pop(get_practice_generation_graph, None)
 
     assert response.status_code == 503
-    assert env["stub"].prompts == []  # Gemini never called
+    assert env["stub"].prompts == []  # AI provider never called
     assert env["questions"].documents == []
 
 
@@ -431,7 +421,7 @@ def _assistant_graph_with(env):
     }
     env["profiles"].insert_one(profile)
     return build_assistant_graph(
-        gemini_service=env["stub"],
+        ai_service=env["stub"],
         profile_collection_provider=lambda: env["profiles"],
         plans_collection_provider=lambda: env["plans"],
         messages_collection_provider=lambda: env["messages"],

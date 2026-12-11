@@ -7,8 +7,8 @@ retrieval, sessions and persistent memory around this same graph.
 
 Error mapping (generic messages only, never internal details):
 - student_goal still unclear -> 200 with a follow-up question (no AI call)
-- Gemini not configured      -> 503
-- Gemini/provider failure    -> 502
+- AI provider not configured      -> 503
+- AI provider failure         -> 502
 """
 
 import logging
@@ -48,12 +48,12 @@ def agent_chat(payload: ChatRequest, graph=Depends(get_agent_graph),
             detail="The AI service failed to process this message. Please try again.",
         )
 
-    if result.get("error") == "gemini_not_configured":
+    if result.get("error") == "ai_not_configured":
         raise HTTPException(
             status_code=503,
-            detail="AI service is not configured. Set GEMINI_API_KEY in backend/.env on the server.",
+            detail="AI service is not configured. Set OPENROUTER_API_KEY or GEMINI_API_KEY (per AI_PROVIDER) in backend/.env on the server.",
         )
-    if result.get("error") == "gemini_failed":
+    if result.get("error") == "ai_failed":
         raise HTTPException(
             status_code=502,
             detail="The AI provider request failed. Please try again.",

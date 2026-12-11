@@ -1,7 +1,7 @@
 """Session history + Session 1 vs Session 5 comparison (Phase 13).
 
 Read-only assembly over EXISTING collections — no new collection, no new
-documents, no Gemini:
+documents, no AI provider:
 
 - `learning_sessions`  session identity/order, topics_covered, and the
   `preferences_snapshot` frozen by Phases 9/12 (explanation_style +

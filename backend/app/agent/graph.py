@@ -10,10 +10,10 @@ Workflow:
                         |                              |
                         +--------------> END <---------+
 
-`build_graph(gemini_service=...)` compiles a fresh graph around any
-Gemini-like service, which is how tests inject a stub. The module-level
+`build_graph(ai_service=...)` compiles a fresh graph around any
+AI service (Gemini/OpenRouter/stub with generate()), which is how tests inject a stub. The module-level
 `agent_graph` is the production graph (no client is created by merely
-building it — GeminiService connects lazily on first generate call).
+building it — the AI service connects lazily on first generate call).
 Future phases can add nodes (profile retrieval, planning, practice,
 memory...) without changing this shape.
 """
@@ -48,12 +48,12 @@ from app.agent.nodes import (
     understand_request,
 )
 from app.agent.state import AgentState, AssistantState, LearningPlanState, PracticeState
-from app.services.gemini_service import GeminiService
+from app.services.ai_service import get_ai_service
 
 
-def build_graph(gemini_service: GeminiService | None = None):
-    """Compile the Phase 7 graph around the given Gemini service."""
-    service = gemini_service or GeminiService()
+def build_graph(ai_service=None):
+    """Compile the Phase 7 graph around the given AI provider service."""
+    service = ai_service or get_ai_service()
 
     builder = StateGraph(AgentState)
     builder.add_node("understand_request", understand_request)
@@ -78,7 +78,7 @@ def build_graph(gemini_service: GeminiService | None = None):
 
 
 # Production graph, built once at import (compiling only wires nodes;
-# it does not call Gemini or connect to anything external).
+# it does not call the AI provider or connect to anything external).
 agent_graph = build_graph()
 
 
@@ -95,7 +95,7 @@ def _default_plans_collection():
 
 
 def build_learning_plan_graph(
-    gemini_service=None,
+    ai_service=None,
     profile_collection_provider=None,
     plans_collection_provider=None,
 ):
@@ -106,7 +106,7 @@ def build_learning_plan_graph(
     Providers are callables resolved at call time, so production reads
     MongoDB after lifespan startup and tests inject fake collections.
     """
-    service = gemini_service or GeminiService()
+    service = ai_service or get_ai_service()
     builder = StateGraph(LearningPlanState)
     builder.add_node(
         "retrieve_profile",
@@ -162,7 +162,7 @@ def _route_after_retrieve_context(state: AssistantState) -> str:
 
 
 def build_assistant_graph(
-    gemini_service=None,
+    ai_service=None,
     profile_collection_provider=None,
     plans_collection_provider=None,
     messages_collection_provider=None,
@@ -181,7 +181,7 @@ def build_assistant_graph(
     Providers are callables resolved at call time, so production reads
     MongoDB after lifespan startup and tests inject fake collections.
     """
-    service = gemini_service or GeminiService()
+    service = ai_service or get_ai_service()
     profile_provider = profile_collection_provider or _default_profile_collection
     plans_provider = plans_collection_provider or _default_plans_collection
     messages_provider = messages_collection_provider or _default_messages_collection
@@ -253,7 +253,7 @@ def _default_feedback_collection():
 
 
 def build_practice_generation_graph(
-    gemini_service=None,
+    ai_service=None,
     profile_collection_provider=None,
     plans_collection_provider=None,
     questions_collection_provider=None,
@@ -269,7 +269,7 @@ def build_practice_generation_graph(
     Phase 12: load_context also resolves difficulty="adaptive" from the
     student's real attempts/feedback (manual choices always win).
     """
-    service = gemini_service or GeminiService()
+    service = ai_service or get_ai_service()
     builder = StateGraph(PracticeState)
     builder.add_node(
         "load_context",
@@ -299,17 +299,17 @@ def build_practice_generation_graph(
 
 
 def build_practice_evaluation_graph(
-    gemini_service=None,
+    ai_service=None,
     questions_collection_provider=None,
     assessments_collection_provider=None,
 ):
     """Compile the Phase 10 answer-evaluation subgraph.
 
-    Flow: START -> load_question -> evaluate_mcq (deterministic, no Gemini)
-                                -> evaluate_short (Gemini judgement)
+    Flow: START -> load_question -> evaluate_mcq (deterministic, no AI provider)
+                                -> evaluate_short (AI provider judgement)
              -> save_assessment -> END   (any node error -> END, nothing saved)
     """
-    service = gemini_service or GeminiService()
+    service = ai_service or get_ai_service()
     builder = StateGraph(PracticeState)
     builder.add_node(
         "load_question",

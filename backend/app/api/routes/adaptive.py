@@ -3,7 +3,7 @@
 GET /api/adaptive/{user_id}   recommendations from the student's real
 stored feedback, preferences, memory and assessment attempts.
 
-Deterministic only (services/adaptive_service.py) — no Gemini call, so
+Deterministic only (services/adaptive_service.py) — no AI provider call, so
 this works fully without AI billing. Insufficient history returns
 `sufficient_data:false` with `recommended_difficulty:null` and an honest
 explanation, never a guess. DB failures -> generic 503.

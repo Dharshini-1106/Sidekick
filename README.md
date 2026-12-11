@@ -14,15 +14,16 @@ teaching style, explanations and practice recommendations in later sessions.
 - [x] Phase 3 – FastAPI backend setup (foundation: root + health endpoints, CORS)
 - [x] Phase 4 – MongoDB connection and database structure (PyMongo; real Atlas connected)
 - [x] Phase 5 – Student onboarding and profile management (form + POST/GET/PUT /api/profile, MongoDB `student_profiles`)
-- [x] Phase 6 – Gemini API integration (`google-genai` backend service + POST /api/ai/generate; add your key to `backend/.env` to enable)
-- [x] Phase 7 – LangGraph agent workflow (understand → clarity check → follow-up or Gemini response)
-- [x] Phase 8 – Personalized learning plan (Gemini from real profile + LangGraph subgraph, saved to `learning_plans`, approve/update)
+- [x] Phase 6 – AI provider integration (backend service + POST /api/ai/generate; originally Gemini, replaced in Phase 15)
+- [x] Phase 7 – LangGraph agent workflow (understand → clarity check → follow-up or AI response)
+- [x] Phase 8 – Personalized learning plan (AI-generated from real profile + LangGraph subgraph, saved to `learning_plans`, approve/update)
 - [x] Phase 9 – Learning assistant (personalized tutor chat from real profile + latest plan, session history saved to MongoDB)
 - [x] Phase 10 – Practice and answer evaluation (AI-generated MCQ/short-answer questions, backend-verified scoring, saved attempts + history)
 - [x] Phase 11 – Feedback and persistent memory (deterministic preference extraction from real feedback; assistant reads saved memory as context)
 - [x] Phase 12 – Adaptive learning behaviour (deterministic recommendations from real feedback, preferences, memory and practice scores; assistant teaching + practice difficulty adapt, manual choice always wins)
 - [x] Phase 13 – Session history and Session 1 vs Session 5 comparison (real stored sessions, snapshots, feedback and attempts; missing data shown as unavailable, never invented)
 - [x] Phase 14 – Final testing, bug fixing and technical verification (full suites + live E2E verified; stale sample-data labels corrected; hackathon write-up/demo script intentionally NOT in this phase)
+- [x] Phase 15 – OpenRouter free models (OpenAI-compatible HTTP via httpx; free `:free` models only, never paid fallback; `GET /api/ai/status` reports config + reachability honestly); later restored Gemini as selectable provider (`AI_PROVIDER=gemini`) — note `gemini-2.5-flash` was retired for new users (404), default is now `gemini-3.5-flash-lite`
 
 ## Tech Stack
 
@@ -31,7 +32,7 @@ teaching style, explanations and practice recommendations in later sessions.
 | Frontend | React + Vite + CSS |
 | Backend | Python + FastAPI + Pydantic |
 | AI Agent | LangGraph (workflow, state, conditional routing) |
-| LLM | Gemini API via official Google Gen AI Python SDK |
+| LLM | OpenRouter (free `:free` models) or Google Gemini — selected by `AI_PROVIDER` in `backend/.env`, backend-only services |
 | Database | MongoDB Atlas via PyMongo |
 | Config | `.env` (never committed) |
 
@@ -42,7 +43,7 @@ teaching style, explanations and practice recommendations in later sessions.
 - Git 2.x (development machine: 2.51.0)
 - VS Code (recommended)
 - MongoDB Atlas account – needed in Phase 4, not Phase 1
-- Gemini API key – needed in Phase 6, not Phase 1
+- OpenRouter account + free API key, OR a Google Gemini API key – needed for AI generation; only the key for your chosen `AI_PROVIDER` is required
 
 ## Quick Start
 
@@ -50,7 +51,8 @@ Create your local secrets file first (never commit it):
 
 ```powershell
 Copy-Item .env.example backend\.env
-# then edit backend\.env locally with your real MONGODB_URI / GEMINI_API_KEY
+# then edit backend\.env locally: AI_PROVIDER + your real key for that provider
+# (OPENROUTER_API_KEY or GEMINI_API_KEY), plus MONGODB_URI / AUTH_SECRET_KEY
 ```
 
 Backend (terminal 1):
@@ -72,10 +74,16 @@ npm run dev                     # http://localhost:5173
 ```
 
 Then complete Onboarding once to create the demo profile. AI features
-(plan/assistant/practice generation) need a working Gemini key in
-`backend/.env`; without one they return an honest 502 and save nothing,
-while profile, feedback/memory, adaptive recommendations (from stored
-attempts), deterministic MCQ evaluation and session history still work.
+(plan/assistant/practice generation) need the active provider's key in
+`backend/.env`: either `AI_PROVIDER=openrouter` with
+`OPENROUTER_API_KEY` (free `:free` model; default
+`google/gemma-4-31b-it:free`; paid models are rejected, never fallback),
+or `AI_PROVIDER=gemini` with `GEMINI_API_KEY` (default
+`GEMINI_MODEL=gemini-3.5-flash-lite` — older `gemini-2.5-flash` now 404s
+for new users). Without a working key they return an honest 503 and save
+nothing, while profile, feedback/memory, adaptive recommendations
+(from stored attempts), deterministic MCQ evaluation and session history
+still work.
 
 Tests:
 
@@ -100,7 +108,7 @@ README.md
 ## Security & Authentication
 
 - `.env` is git-ignored. API keys live only in the backend environment.
-- React code never contains `GEMINI_API_KEY`.
+- React code never contains `OPENROUTER_API_KEY`.
 - All student data is isolated by `user_id` in MongoDB.
 - **Accounts (final corrections):** Register/Login/Logout with bcrypt-hashed
   passwords (never plain text) and signed JWT bearer tokens
@@ -173,4 +181,4 @@ Data comes from the existing collections only (`learning_sessions`,
 `messages`, `feedback`, `assessment_results`) via
 `GET /api/sessions/{user_id}`, `GET /api/sessions/{user_id}/{session_number}`
 and `GET /api/sessions/{user_id}/compare?first=1&second=5` — strictly
-scoped per user, read-only, no Gemini call. See `docs/API.md` (Phase 13).
+scoped per user, read-only, no AI provider call. See `docs/API.md` (Phase 13).

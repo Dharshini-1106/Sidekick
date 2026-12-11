@@ -3,14 +3,14 @@
 POST /api/assistant/chat   one personalized tutor turn (LangGraph subgraph)
 
 The turn loads the student's REAL MongoDB profile + latest learning plan,
-detects intent/topic, and answers with Gemini in the student's preferred
+detects intent/topic, and answers with the AI provider in the student's preferred
 explanation style. Missing profile/plan is fine (continues with available
-data); Gemini is never called for a clarification follow-up. User and
+data); AI provider is never called for a clarification follow-up. User and
 assistant messages are saved only after a successful generation (or a
 follow-up), scoped by (user_id, session_id) — never across users/sessions.
 
 Error mapping (generic, no internal details):
-503 Gemini not configured / database unavailable, 502 Gemini failure or
+503 AI provider not configured / database unavailable, 502 AI provider failure or
 invalid assistant response, 422 invalid input.
 Practice generation, scoring, feedback, long-term memory and adaptation
 are later phases — intentionally absent here.
@@ -39,12 +39,12 @@ def _raise_for_assistant_error(result: dict):
     error = result.get("error", "")
     if error == "database_unavailable":
         raise HTTPException(status_code=503, detail="Database is unavailable. Please try again later.")
-    if error == "gemini_not_configured":
+    if error == "ai_not_configured":
         raise HTTPException(
             status_code=503,
-            detail="AI service is not configured. Set GEMINI_API_KEY in backend/.env on the server.",
+            detail="AI service is not configured. Set OPENROUTER_API_KEY or GEMINI_API_KEY (per AI_PROVIDER) in backend/.env on the server.",
         )
-    if error in ("gemini_failed", "invalid_response"):
+    if error in ("ai_failed", "invalid_response"):
         raise HTTPException(
             status_code=502,
             detail="The AI could not generate a valid response. Please try again.",
